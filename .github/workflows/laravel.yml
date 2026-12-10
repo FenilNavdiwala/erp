@@ -123,7 +123,6 @@ jobs:
           **/.git*
           **/.git*/**
           **/node_modules/**
-          **/vendor/**
           **/.env
           **/.env.example
           **/.github/**
@@ -139,34 +138,6 @@ jobs:
           **/storage/framework/sessions/**
           **/storage/framework/views/**
         dangerous-clean-slate: false
-
-    - name: Trigger Composer Install
-      run: |
-        echo "🚀 Triggering Composer Install for erp.krantiengineers.com..."
-        
-        trigger_url() {
-          url=$1
-          echo "Trying $url ..."
-          response=$(curl -s -X POST -F "key=${{ secrets.FTP_PASSWORD }}" "$url")
-          if [[ $response == *"Composer install successful"* ]]; then
-            echo "✅ Success! Server response: $response"
-            return 0
-          else
-            echo "⚠️ Failed. Server response: $response"
-            return 1
-          fi
-        }
-
-        if trigger_url "https://erp.krantiengineers.com/public/composer.php"; then
-          exit 0
-        fi
-
-        if trigger_url "https://erp.krantiengineers.com/composer.php"; then
-          exit 0
-        fi
-        
-        echo "❌ Composer install trigger failed."
-        exit 0
 
     - name: Notify Deployment Status
       if: always()
