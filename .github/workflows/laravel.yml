@@ -1,0 +1,178 @@
+name: Laravel CI/CD
+
+on:
+  push:
+    branches: [ "main" ]
+  pull_request:
+    branches: [ "main" ]
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+    - name: Checkout code
+      uses: actions/checkout@v6
+
+    - name: Setup PHP
+      uses: shivammathur/setup-php@v2
+      with:
+        php-version: '8.2'
+        extensions: mbstring, dom, curl, libxml, zip, pdo, pdo_mysql, fileinfo, gd
+        coverage: none
+
+    - name: Cache Composer dependencies
+      uses: actions/cache@v5
+      with:
+        path: ~/.composer/cache
+        key: ${{ runner.os }}-composer-${{ hashFiles('**/composer.lock') }}
+        restore-keys: |
+          ${{ runner.os }}-composer-
+
+    - name: Cache Vendor folder
+      uses: actions/cache@v5
+      with:
+        path: vendor
+        key: ${{ runner.os }}-vendor-${{ hashFiles('**/composer.lock') }}
+        restore-keys: |
+          ${{ runner.os }}-vendor-
+
+    - name: Install Dependencies
+      run: |
+        composer install -q --no-ansi --no-interaction --no-scripts --no-progress --prefer-dist
+
+    - name: Validate Laravel Routes
+      run: |
+        composer dump-autoload -o
+        php artisan route:list
+
+    - name: Build Frontend Assets (if needed)
+      continue-on-error: true
+      run: |
+        if [ -f "package.json" ]; then
+          npm install
+          npm run build || echo "Build skipped or failed"
+        else
+          echo "No package.json found, skipping npm build"
+        fi
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    if: github.ref == 'refs/heads/main' && github.event_name == 'push'
+    environment: FTP_HOST
+
+    steps:
+    - name: Checkout code
+      uses: actions/checkout@v6
+
+    - name: Setup PHP
+      uses: shivammathur/setup-php@v2
+      with:
+        php-version: '8.2'
+        extensions: mbstring, dom, curl, libxml, zip, pdo, pdo_mysql, fileinfo, gd
+
+    - name: Cache Composer dependencies
+      uses: actions/cache@v5
+      with:
+        path: ~/.composer/cache
+        key: ${{ runner.os }}-composer-${{ hashFiles('**/composer.lock') }}
+        restore-keys: |
+          ${{ runner.os }}-composer-
+
+    - name: Cache Vendor folder
+      uses: actions/cache@v5
+      with:
+        path: vendor
+        key: ${{ runner.os }}-vendor-${{ hashFiles('**/composer.lock') }}
+        restore-keys: |
+          ${{ runner.os }}-vendor-
+
+    - name: Install Dependencies
+      run: |
+        composer install -q --no-ansi --no-interaction --no-scripts --no-progress --prefer-dist --no-dev
+
+    - name: Validate Laravel Routes
+      run: |
+        composer dump-autoload -o
+        php artisan route:list
+
+    - name: Build Frontend Assets (if needed)
+      continue-on-error: true
+      run: |
+        if [ -f "package.json" ]; then
+          npm install
+          npm run build || echo "Build skipped or failed"
+        else
+          echo "No package.json found, skipping npm build"
+        fi
+
+    - name: Deploy via FTP (erp.krantiengineers.com)
+      uses: SamKirkland/FTP-Deploy-Action@4.3.0
+      with:
+        server: ${{ secrets.FTP_HOST }}
+        username: ${{ secrets.FTP_USERNAME }}
+        password: ${{ secrets.FTP_PASSWORD }}
+        local-dir: ./
+        server-dir: ./
+        port: 21
+        protocol: ftp
+        state-name: .ftp-deploy-sync-state-cloud.json
+
+        exclude: |
+          **/.git*
+          **/.git*/**
+          **/node_modules/**
+          **/vendor/**
+          **/.env
+          **/.env.example
+          **/.github/**
+          **/tests/**
+          **/phpunit.xml
+          **/.editorconfig
+          **/.gitattributes
+          **/README.md
+          **/*.md
+          **/release.zip
+          **/storage/logs/**
+          **/storage/framework/cache/**
+          **/storage/framework/sessions/**
+          **/storage/framework/views/**
+        dangerous-clean-slate: false
+
+    - name: Trigger Composer Install
+      run: |
+        echo "🚀 Triggering Composer Install for erp.krantiengineers.com..."
+        
+        trigger_url() {
+          url=$1
+          echo "Trying $url ..."
+          response=$(curl -s -X POST -F "key=${{ secrets.FTP_PASSWORD }}" "$url")
+          if [[ $response == *"Composer install successful"* ]]; then
+            echo "✅ Success! Server response: $response"
+            return 0
+          else
+            echo "⚠️ Failed. Server response: $response"
+            return 1
+          fi
+        }
+
+        if trigger_url "https://erp.krantiengineers.com/public/composer.php"; then
+          exit 0
+        fi
+
+        if trigger_url "https://erp.krantiengineers.com/composer.php"; then
+          exit 0
+        fi
+        
+        echo "❌ Composer install trigger failed."
+        exit 0
+
+    - name: Notify Deployment Status
+      if: always()
+      run: |
+        if [ "${{ job.status }}" == "success" ]; then
+          echo "✅ Deployment successful to https://erp.krantiengineers.com/"
+        else
+          echo "❌ Deployment to https://erp.krantiengineers.com/ failed!"
+        fi
