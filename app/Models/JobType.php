@@ -6,6 +6,7 @@ use App\Models\Concerns\BelongsToOrganization;
 
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class JobType extends Model
 {
@@ -28,5 +29,10 @@ class JobType extends Model
     public function creator(): BelongsTo
     {
         return $this->belongsTo(User::class, 'created_by');
+    }
+
+    public function motors(): HasMany
+    {
+        return $this->hasMany(Motor::class, 'job_type', 'code');
     }
 }

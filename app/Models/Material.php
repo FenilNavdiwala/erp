@@ -17,6 +17,7 @@ class Material extends Model
         'code',
         'name',
         'category_id',
+        'subcategory_id',
         'unit',
         'swg_gauge',
         'diameter',
@@ -61,14 +62,33 @@ class Material extends Model
         return $this->belongsTo(MaterialCategory::class, 'category_id');
     }
 
+    public function subcategory(): BelongsTo
+    {
+        return $this->belongsTo(MaterialCategory::class, 'subcategory_id');
+    }
+
     public function scopeCopper($query)
     {
-        return $query->whereHas('category', fn ($q) => $q->where('slug', 'copper'));
+        return $query->whereHas('category', function ($q) {
+            $q->where('slug', 'copper')->orWhere('code', 'RW');
+        });
     }
 
     public function isCopper(): bool
     {
-        return $this->category?->slug === 'copper';
+        return (bool) $this->category?->isCopper();
+    }
+
+    public function categoryLabel(): string
+    {
+        $main = $this->category?->name;
+        $sub = $this->subcategory?->name;
+
+        if ($main && $sub) {
+            return $main.' / '.$sub;
+        }
+
+        return (string) ($main ?: $sub ?: '');
     }
 
     public function lots(): HasMany

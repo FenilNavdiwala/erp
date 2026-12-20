@@ -9,21 +9,30 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
 
 class MaterialController extends Controller
 {
     public function index(Request $request): View|JsonResponse
     {
-        $query = Material::with(['lots', 'category'])->orderByDesc('id');
+        $query = Material::with(['lots', 'category', 'subcategory'])->orderByDesc('id');
 
         if ($request->filled('category')) {
             $value = (string) $request->category;
             if (ctype_digit($value)) {
-                $query->where('category_id', (int) $value);
+                $categoryId = (int) $value;
+                $query->where(function ($categoryQuery) use ($categoryId) {
+                    $categoryQuery->where('category_id', $categoryId)
+                        ->orWhere('subcategory_id', $categoryId);
+                });
             } else {
                 $query->whereHas('category', fn ($q) => $q->where('slug', $value));
             }
+        }
+
+        if ($request->filled('subcategory')) {
+            $query->where('subcategory_id', (int) $request->subcategory);
         }
 
         if ($request->filled('search')) {
@@ -65,20 +74,7 @@ class MaterialController extends Controller
 
     public function store(Request $request): JsonResponse
     {
-        $category = MaterialCategory::find($request->input('category_id'));
-        $data = $request->validate([
-            'name' => ['required', 'string', 'max:255'],
-            'category_id' => ['required', 'exists:material_categories,id'],
-            'unit' => ['required', 'string', 'max:20'],
-            'swg_gauge' => ['nullable', Rule::requiredIf(($category->slug ?? null) === 'copper'), 'string', 'max:20'],
-            'diameter' => ['nullable', 'numeric', 'min:0'],
-            'min_stock_level' => ['nullable', 'numeric', 'min:0'],
-            'max_stock_level' => ['nullable', 'numeric', 'min:0'],
-            'reorder_level' => ['nullable', 'numeric', 'min:0'],
-            'unit_rate' => ['nullable', 'numeric', 'min:0'],
-            'description' => ['nullable', 'string'],
-            'is_active' => ['boolean'],
-        ]);
+        $data = $this->validatedMaterial($request);
 
         if (!Auth::user()?->isSuperAdmin()) {
             unset($data['unit_rate']);
@@ -88,9 +84,8 @@ class MaterialController extends Controller
         $data['code'] = 'MAT-' . str_pad($latestId + 1, 4, '0', STR_PAD_LEFT);
         $data['created_by'] = Auth::id();
         $data['is_active'] = $request->boolean('is_active', true);
-
         $material = Material::create($data);
-        $material->load('category');
+        $material->load(['category', 'subcategory']);
 
         AuditService::log(
             action: 'create',
@@ -108,28 +103,14 @@ class MaterialController extends Controller
 
     public function update(Request $request, Material $material): JsonResponse
     {
-        $category = MaterialCategory::find($request->input('category_id'));
-        $data = $request->validate([
-            'name' => ['required', 'string', 'max:255'],
-            'category_id' => ['required', 'exists:material_categories,id'],
-            'unit' => ['required', 'string', 'max:20'],
-            'swg_gauge' => ['nullable', Rule::requiredIf(($category->slug ?? null) === 'copper'), 'string', 'max:20'],
-            'diameter' => ['nullable', 'numeric', 'min:0'],
-            'min_stock_level' => ['nullable', 'numeric', 'min:0'],
-            'max_stock_level' => ['nullable', 'numeric', 'min:0'],
-            'reorder_level' => ['nullable', 'numeric', 'min:0'],
-            'unit_rate' => ['nullable', 'numeric', 'min:0'],
-            'description' => ['nullable', 'string'],
-            'is_active' => ['boolean'],
-        ]);
+        $data = $this->validatedMaterial($request);
 
         if (!Auth::user()?->isSuperAdmin()) {
             unset($data['unit_rate']);
         }
-
         $oldValues = $material->toArray();
         $material->update($data);
-        $material->load('category');
+        $material->load(['category', 'subcategory']);
 
         AuditService::log(
             action: 'update',
@@ -165,5 +146,50 @@ class MaterialController extends Controller
             'message' => 'Material status updated successfully.',
             'is_active' => $material->is_active,
         ]);
+    }
+
+    private function validatedMaterial(Request $request): array
+    {
+        $category = MaterialCategory::with('parent')->find($request->input('category_id'));
+        $data = $request->validate([
+            'name' => ['required', 'string', 'max:255'],
+            'category_id' => ['required', 'exists:material_categories,id'],
+            'subcategory_id' => ['nullable', 'exists:material_categories,id'],
+            'unit' => ['required', 'string', 'max:20'],
+            'swg_gauge' => ['nullable', Rule::requiredIf($category?->isCopper() ?? false), 'string', 'max:20'],
+            'diameter' => ['nullable', 'numeric', 'min:0'],
+            'min_stock_level' => ['nullable', 'numeric', 'min:0'],
+            'max_stock_level' => ['nullable', 'numeric', 'min:0'],
+            'reorder_level' => ['nullable', 'numeric', 'min:0'],
+            'unit_rate' => ['nullable', 'numeric', 'min:0'],
+            'description' => ['nullable', 'string'],
+            'is_active' => ['boolean'],
+        ]);
+
+        if ($category && ! $category->isMain()) {
+            $data['subcategory_id'] = $category->id;
+            $data['category_id'] = $category->parent_id;
+            $category = $category->parent;
+        }
+
+        if (! $category || ! $category->isMain()) {
+            throw ValidationException::withMessages([
+                'category_id' => 'Choose a main category.',
+            ]);
+        }
+
+        $subcategoryId = $data['subcategory_id'] ?? null;
+        if ($subcategoryId) {
+            $subcategory = MaterialCategory::find($subcategoryId);
+            if (! $subcategory || (int) $subcategory->parent_id !== (int) $data['category_id']) {
+                throw ValidationException::withMessages([
+                    'subcategory_id' => 'Choose a subcategory that belongs to the selected main category.',
+                ]);
+            }
+        } else {
+            $data['subcategory_id'] = null;
+        }
+
+        return $data;
     }
 }

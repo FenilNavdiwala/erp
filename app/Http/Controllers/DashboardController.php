@@ -153,7 +153,7 @@ class DashboardController extends Controller
     {
         return Material::where('is_active', true)
             ->where('reorder_level', '>', 0)
-            ->with(['lots', 'category'])
+            ->with(['lots', 'category', 'subcategory'])
             ->get()
             ->filter(function ($mat) {
                 return $mat->total_stock <= $mat->reorder_level;
@@ -163,7 +163,7 @@ class DashboardController extends Controller
                     'id' => $mat->id,
                     'code' => $mat->code,
                     'name' => $mat->name,
-                    'category' => $mat->category?->name,
+                    'category' => $mat->categoryLabel(),
                     'unit' => $mat->unit,
                     'swg_gauge' => $mat->swg_gauge,
                     'current_stock' => $mat->total_stock,

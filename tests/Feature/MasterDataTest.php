@@ -157,7 +157,74 @@ class MasterDataTest extends TestCase
 
         $this->patchJson('/api/material-categories/'.$this->materialCategoryId('copper').'/toggle-status')
             ->assertOk()
-            ->assertJsonPath('is_active', false);
+            ->assertJsonPath('data.is_active', false);
+    }
+
+    public function test_can_create_and_assign_a_material_subcategory(): void
+    {
+        $parentId = $this->materialCategoryId('insulation');
+
+        $create = $this->postJson('/api/material-categories', [
+            'name' => 'Nomex Paper',
+            'parent_id' => $parentId,
+        ]);
+        $create->assertCreated();
+        $this->assertDatabaseHas('material_categories', [
+            'name' => 'Nomex Paper',
+            'parent_id' => $parentId,
+            'is_active' => true,
+        ]);
+
+        $subcategoryId = $create->json('data.category.id');
+
+        $page = $this->get('/material-categories');
+        $page->assertOk();
+        $page->assertSee('Add Subcategory');
+        $page->assertSee('Nomex Paper');
+
+        $api = $this->getJson('/api/material-categories');
+        $api->assertOk();
+        $api->assertJsonFragment([
+            'id' => $subcategoryId,
+            'name' => 'Nomex Paper',
+            'parent_id' => $parentId,
+        ]);
+
+        $material = $this->postJson('/api/materials', [
+            'name' => 'Nomex Sheet 0.25mm',
+            'category_id' => $parentId,
+            'subcategory_id' => $subcategoryId,
+            'unit' => 'pcs',
+        ]);
+        $material->assertCreated();
+        $this->assertDatabaseHas('materials', [
+            'name' => 'Nomex Sheet 0.25mm',
+            'category_id' => $parentId,
+            'subcategory_id' => $subcategoryId,
+        ]);
+
+        $this->get('/materials')
+            ->assertOk()
+            ->assertSee('Subcategory')
+            ->assertSee('Nomex Sheet 0.25mm');
+    }
+
+    public function test_material_rejects_a_subcategory_from_another_category(): void
+    {
+        $insulationId = $this->materialCategoryId('insulation');
+        $copperId = $this->materialCategoryId('copper');
+
+        $subcategoryId = $this->postJson('/api/material-categories', [
+            'name' => 'Class H',
+            'parent_id' => $copperId,
+        ])->json('data.category.id');
+
+        $this->postJson('/api/materials', [
+            'name' => 'Wrong Subcategory Material',
+            'category_id' => $insulationId,
+            'subcategory_id' => $subcategoryId,
+            'unit' => 'pcs',
+        ])->assertStatus(422);
     }
 
     public function test_can_create_and_manage_workshop_locations(): void

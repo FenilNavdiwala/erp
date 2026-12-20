@@ -14,7 +14,7 @@ return new class extends Migration
         Schema::create('stock_transactions', function (Blueprint $table) {
             $table->id();
             $table->string('transaction_id', 30)->unique();
-            $table->enum('type', ['inward', 'issue', 'return', 'adjustment', 'scrap']);
+            $table->enum('type', ['inward', 'issue', 'return', 'adjustment', 'scrap', 'transfer']);
             $table->foreignId('material_lot_id')->constrained('material_lots')->cascadeOnDelete();
             $table->foreignId('material_id')->constrained('materials')->cascadeOnDelete();
             $table->foreignId('motor_id')->nullable()->constrained('motors')->nullOnDelete();

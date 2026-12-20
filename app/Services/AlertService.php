@@ -86,7 +86,7 @@ class AlertService
                 $key,
                 "Low stock: {$material->name}",
                 "{$material->name} is at {$stock} {$material->unit}. Reorder level is {$material->reorder_level}.",
-                url('/materials')
+                url('/inventory')
             );
         }
         $this->clearMissing($user, 'low_stock', $keys);

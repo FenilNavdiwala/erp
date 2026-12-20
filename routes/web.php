@@ -12,8 +12,10 @@ use App\Http\Controllers\DispatchController;
 use App\Http\Controllers\EmployeeAdvanceController;
 use App\Http\Controllers\FinishedStockController;
 use App\Http\Controllers\InventoryOperationController;
+use App\Http\Controllers\MaterialInventoryController;
 use App\Http\Controllers\InvoiceController;
 use App\Http\Controllers\JobCardController;
+use App\Http\Controllers\JobTypeController;
 use App\Http\Controllers\LocationController;
 use App\Http\Controllers\MaterialCategoryController;
 use App\Http\Controllers\MaterialController;
@@ -83,6 +85,7 @@ Route::middleware(['auth', 'prevent.back'])->group(function () {
 
     Route::get('/motors/inward', [MotorController::class, 'inward'])->middleware('permission:motors.inward')->name('motors.inward');
     Route::post('/motors/inward', [MotorController::class, 'storeInward'])->middleware('permission:motors.inward')->name('motors.inward.store');
+    Route::get('/job-types', [JobTypeController::class, 'index'])->middleware('permission:motors.inward')->name('job-types.index');
     Route::get('/motors/{motor}/edit', [MotorController::class, 'edit'])->middleware('permission:motors.edit')->name('motors.edit');
     Route::put('/motors/{motor}', [MotorController::class, 'update'])->middleware('permission:motors.edit')->name('motors.update');
 
@@ -139,6 +142,21 @@ Route::middleware(['auth', 'prevent.back'])->group(function () {
     Route::post('/job-cards/{jobCard}/cancel', [JobCardController::class, 'cancel'])
         ->middleware('permission:job_cards.cancel')
         ->name('job-cards.cancel');
+
+    // Material Inventory hub
+    Route::middleware('permission:materials.view,materials.manage,materials.inward,materials.issue,materials.adjust,copper.view')->group(function () {
+        Route::get('/inventory', [MaterialInventoryController::class, 'index'])->name('inventory.hub');
+        Route::get('/inventory/overview', [MaterialInventoryController::class, 'overview'])->name('inventory.overview');
+        Route::get('/inventory/stock', [MaterialInventoryController::class, 'stock'])->name('inventory.stock');
+        Route::get('/inventory/history', [MaterialInventoryController::class, 'history'])->name('inventory.history');
+        Route::get('/inventory/barcode/{code}', [MaterialInventoryController::class, 'barcode'])->where('code', '.*')->name('inventory.barcode');
+        Route::get('/inventory/export/excel', [MaterialInventoryController::class, 'exportExcel'])->name('inventory.export.excel');
+        Route::get('/inventory/export/pdf', [MaterialInventoryController::class, 'exportPdf'])->name('inventory.export.pdf');
+    });
+    Route::post('/inventory/stock-in', [MaterialInventoryController::class, 'stockIn'])->middleware('permission:materials.inward')->name('inventory.stock-in');
+    Route::post('/inventory/stock-out', [MaterialInventoryController::class, 'stockOut'])->middleware('permission:materials.issue')->name('inventory.stock-out');
+    Route::post('/inventory/transfer', [MaterialInventoryController::class, 'transfer'])->middleware('permission:materials.adjust,materials.inward')->name('inventory.transfer');
+    Route::post('/inventory/adjust', [MaterialInventoryController::class, 'adjust'])->middleware('permission:materials.adjust')->name('inventory.adjust');
 
     // Material Inward & Issue
     Route::get('/materials/inward', [InventoryOperationController::class, 'inward'])->middleware('permission:materials.inward')->name('inventory.inward');

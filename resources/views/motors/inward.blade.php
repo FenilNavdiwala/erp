@@ -169,6 +169,11 @@
                     <button type="button" class="btn-erp btn-erp-primary" onclick="openQuickJobTypeModal('quick-job-type-modal')" title="Add Job Type" style="width: 44px; min-width: 44px; height: 44px; padding: 0;">
                         <i class="fa-solid fa-plus"></i>
                     </button>
+                    @if(auth()->user()->hasPermission('motors.inward'))
+                    <a href="{{ route('job-types.index') }}" class="btn-erp btn-erp-secondary" title="Job Type List" style="width: 44px; min-width: 44px; height: 44px; padding: 0; display: inline-flex; align-items: center; justify-content: center;">
+                        <i class="fa-solid fa-list"></i>
+                    </a>
+                    @endif
                 </div>
             </div>
 

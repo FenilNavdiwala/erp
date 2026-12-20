@@ -100,6 +100,8 @@ Route::middleware(['web', 'auth.api'])->group(function () {
     Route::middleware('permission:motors.inward')->group(function () {
         Route::post('motors/inward', [MotorController::class, 'storeInward']);
         Route::post('job-types', [JobTypeController::class, 'store']);
+        Route::put('job-types/{jobType}', [JobTypeController::class, 'update']);
+        Route::delete('job-types/{jobType}', [JobTypeController::class, 'destroy']);
     });
     Route::post('materials/inward', [InventoryOperationController::class, 'storeInward'])->middleware('permission:materials.inward');
     Route::post('stock-transactions/issue', [InventoryOperationController::class, 'storeIssue'])->middleware('permission:materials.issue');

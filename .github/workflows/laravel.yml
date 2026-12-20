@@ -119,10 +119,11 @@ jobs:
         protocol: ftp
         state-name: .ftp-deploy-sync-state-cloud.json
 
-        exclude: |
+        exclude: |  
           **/.git*
           **/.git*/**
           **/node_modules/**
+          **/vendor/**
           **/.env
           **/.env.example
           **/.github/**

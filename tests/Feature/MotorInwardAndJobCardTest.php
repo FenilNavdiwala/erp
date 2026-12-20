@@ -184,6 +184,7 @@ class MotorInwardAndJobCardTest extends TestCase
         $response->assertSee('KENG-01', false);
         $response->assertSee('openQuickJobTypeModal(', false);
         $response->assertSee('/api/job-types', false);
+        $response->assertSee(route('job-types.index'), false);
         $response->assertSee('Rewinding');
         $response->assertDontSee('id="vendor_number"', false);
         $response->assertSee('0.7457', false);
@@ -194,13 +195,71 @@ class MotorInwardAndJobCardTest extends TestCase
     {
         $response = $this->postJson('/api/job-types', ['name' => 'Balancing']);
         $response->assertCreated();
-        $response->assertJsonPath('job_type.code', 'balancing');
-        $response->assertJsonPath('job_type.name', 'Balancing');
+        $response->assertJsonPath('data.job_type.code', 'balancing');
+        $response->assertJsonPath('data.job_type.name', 'Balancing');
 
         $this->assertDatabaseHas('job_types', [
             'code' => 'balancing',
             'name' => 'Balancing',
         ]);
+    }
+
+    public function test_job_type_list_page_shows_existing_types(): void
+    {
+        $response = $this->get('/job-types');
+        $response->assertOk();
+        $response->assertSee('Job Type List');
+        $response->assertSee('Rewinding');
+        $response->assertSee('Mechanical Repair');
+        $response->assertSee('editJobType(', false);
+        $response->assertSee('deleteJobType(', false);
+    }
+
+    public function test_job_type_can_be_updated(): void
+    {
+        $jobType = \App\Models\JobType::where('code', 'repair')->firstOrFail();
+
+        $response = $this->putJson('/api/job-types/'.$jobType->id, [
+            'name' => 'Mechanical Repair & Service',
+        ]);
+
+        $response->assertOk();
+        $response->assertJsonPath('data.job_type.name', 'Mechanical Repair & Service');
+        $response->assertJsonPath('data.job_type.code', 'repair');
+        $this->assertDatabaseHas('job_types', [
+            'id' => $jobType->id,
+            'code' => 'repair',
+            'name' => 'Mechanical Repair & Service',
+        ]);
+    }
+
+    public function test_unused_job_type_can_be_deleted(): void
+    {
+        $this->postJson('/api/job-types', ['name' => 'Balancing'])->assertCreated();
+        $jobType = \App\Models\JobType::where('code', 'balancing')->firstOrFail();
+
+        $response = $this->deleteJson('/api/job-types/'.$jobType->id);
+        $response->assertOk();
+        $this->assertDatabaseMissing('job_types', ['id' => $jobType->id]);
+    }
+
+    public function test_job_type_used_on_a_motor_cannot_be_deleted(): void
+    {
+        $customer = Customer::create(['name' => 'Job Type Delete Customer']);
+        Motor::create([
+            'motor_id' => 'MTR-JT-1',
+            'barcode' => 'BC-JT-1',
+            'customer_id' => $customer->id,
+            'make' => 'ABB',
+            'job_type' => 'rewinding',
+            'complaint' => 'Noise',
+            'status' => 'RECEIVED',
+        ]);
+
+        $jobType = \App\Models\JobType::where('code', 'rewinding')->firstOrFail();
+        $response = $this->deleteJson('/api/job-types/'.$jobType->id);
+        $response->assertStatus(422);
+        $this->assertDatabaseHas('job_types', ['id' => $jobType->id, 'code' => 'rewinding']);
     }
 
     public function test_motor_edit_page_can_add_a_customer_with_the_existing_api(): void

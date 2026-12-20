@@ -334,7 +334,7 @@ class ReportController extends Controller
                 break;
 
             case 'material_stock':
-                $materials = Material::where('is_active', true)->with(['lots', 'category'])->orderBy(
+                $materials = Material::where('is_active', true)->with(['lots', 'category', 'subcategory'])->orderBy(
                     MaterialCategory::select('name')->whereColumn('material_categories.id', 'materials.category_id')
                 )->orderBy('name')->get();
                 $matRows = [];
@@ -344,7 +344,7 @@ class ReportController extends Controller
                     $matRows[] = (object) [
                         'id' => $m->id,
                         'name' => $m->name,
-                        'category' => $m->category?->name,
+                        'category' => $m->categoryLabel(),
                         'swg_gauge' => $m->swg_gauge,
                         'specification' => $m->specification,
                         'unit' => $m->unit,
@@ -415,7 +415,7 @@ class ReportController extends Controller
                 break;
 
             case 'low_stock':
-                $allMats = Material::where('is_active', true)->with(['lots', 'category'])->get();
+                $allMats = Material::where('is_active', true)->with(['lots', 'category', 'subcategory'])->get();
                 $low = [];
                 foreach ($allMats as $m) {
                     $stock = (float) $m->lots()->sum('current_weight');
@@ -423,7 +423,7 @@ class ReportController extends Controller
                     if ($stock <= $reorder) {
                         $low[] = (object) [
                             'name' => $m->name,
-                            'category' => $m->category?->name,
+                            'category' => $m->categoryLabel(),
                             'swg_gauge' => $m->swg_gauge,
                             'specification' => $m->specification,
                             'unit' => $m->unit,

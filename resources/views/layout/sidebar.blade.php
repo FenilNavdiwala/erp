@@ -46,7 +46,8 @@
             $showMatReturn = $can('materials.return');
             $showStockAudit = $can('stock_reconciliation.manage');
             $showStockAdjust = $can('materials.adjust');
-            $showInventorySection = $showMatInward || $showMatIssue || $showMatReturn || $showStockAudit || $showStockAdjust;
+            $showInventoryHub = $canAny(['materials.view', 'materials.manage', 'materials.inward', 'materials.issue', 'materials.adjust', 'copper.view']);
+            $showInventorySection = $showInventoryHub || $showMatInward || $showMatIssue || $showMatReturn || $showStockAudit || $showStockAdjust;
 
             $showCommercial = $can('quotations.view') || $can('quotations.manage') || $can('invoices.view') || $can('invoices.manage') || $can('purchase_orders.manage');
             $showAttendance = $canAny(['attendance.view', 'attendance.add', 'attendance.edit']);
@@ -64,18 +65,19 @@
             $showLocations = $canAny(['locations.manage', 'locations.view']);
             $showProcesses = $canAny(['processes.manage', 'processes.view']);
             $showReasons = $canAny(['reasons.manage', 'reasons.view']);
+            $showJobTypes = $can('motors.inward');
             $showTestConfigs = $canAny(['testing.configure', 'test_configs.view']);
             $showUsers = $canAny(['users.manage', 'users.view']);
             $showRoles = $canAny(['roles.manage', 'roles.view']);
-            $showMasterData = $showMaterials || $showCategories || $showCopper || $showCustomers || $showSuppliers || $showLocations || $showProcesses || $showReasons || $showTestConfigs || $isSuperAdmin || $showUsers || $showRoles;
+            $showMasterData = $showMaterials || $showCategories || $showCopper || $showCustomers || $showSuppliers || $showLocations || $showProcesses || $showReasons || $showJobTypes || $showTestConfigs || $isSuperAdmin || $showUsers || $showRoles;
 
             $coreActive = request()->is('dashboard*') || request()->is('profile*');
             $workshopActive = request()->is('job-cards*') || request()->is('rewinding-specifications*') || request()->is('motors/inward') || request()->is('motors/movement') || request()->is('testing*') || request()->is('finished-stock*') || request()->is('dispatch*');
-            $inventoryActive = request()->is('materials/inward') || request()->is('materials/issue') || request()->is('materials/return') || request()->is('stock-reconciliation*') || request()->is('stock-adjustments*');
+            $inventoryActive = request()->is('inventory*') || request()->is('materials/inward') || request()->is('materials/issue') || request()->is('materials/return') || request()->is('stock-reconciliation*') || request()->is('stock-adjustments*');
             $commercialActive = request()->is('quotations*') || request()->is('invoices*') || request()->is('purchase-orders*');
             $hrPayrollActive = request()->is('attendance*') || request()->is('payroll*') || request()->is('employee-advances*') || request()->is('work-assignments*');
             $analyticsActive = request()->is('reports*') || request()->is('audit-logs*');
-            $masterActive = request()->is('materials') || request()->is('material-categories*') || request()->is('copper*') || request()->is('customers*') || request()->is('suppliers*') || request()->is('locations*') || request()->is('processes*') || request()->is('reasons*') || request()->is('test-configs*') || request()->is('organizations*') || request()->is('users*') || request()->is('roles*');
+            $masterActive = request()->is('materials') || request()->is('material-categories*') || request()->is('copper*') || request()->is('customers*') || request()->is('suppliers*') || request()->is('locations*') || request()->is('processes*') || request()->is('reasons*') || request()->is('job-types*') || request()->is('test-configs*') || request()->is('organizations*') || request()->is('users*') || request()->is('roles*');
         @endphp
 
         <div class="nav-group {{ $coreActive ? 'open has-active' : 'open' }}" data-group="core">
@@ -152,6 +154,11 @@
                 <i class="fa-solid fa-chevron-down nav-group-chevron"></i>
             </button>
             <div class="nav-group-items">
+                @if($showInventoryHub)
+                <a href="{{ url('/inventory') }}" class="nav-item {{ request()->is('inventory*') ? 'active' : '' }}">
+                    <i class="fa-solid fa-warehouse"></i> <span>Stock Management</span>
+                </a>
+                @endif
                 @if($showMatInward)
                 <a href="{{ url('/materials/inward') }}" class="nav-item {{ request()->is('materials/inward') ? 'active' : '' }}">
                     <i class="fa-solid fa-dolly"></i> <span>Material Inward</span>
@@ -302,6 +309,11 @@
                 @if($showReasons)
                 <a href="{{ url('/reasons') }}" class="nav-item {{ request()->is('reasons*') ? 'active' : '' }}">
                     <i class="fa-solid fa-tags"></i> <span>Reason Codes</span>
+                </a>
+                @endif
+                @if($showJobTypes)
+                <a href="{{ url('/job-types') }}" class="nav-item {{ request()->is('job-types*') ? 'active' : '' }}">
+                    <i class="fa-solid fa-briefcase"></i> <span>Job Types</span>
                 </a>
                 @endif
                 @if($showTestConfigs)

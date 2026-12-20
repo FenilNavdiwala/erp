@@ -18,9 +18,17 @@
                 </div>
                 <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 14px;">
                     <div class="form-group">
-                        <label class="form-label required" for="{{ $modalId }}-category">Category</label>
+                        <label class="form-label required" for="{{ $modalId }}-category">Main Category</label>
                         <select id="{{ $modalId }}-category" class="form-control-erp" required onchange="onQuickMaterialCategoryChange('{{ $modalId }}')"></select>
                     </div>
+                    <div class="form-group">
+                        <label class="form-label" for="{{ $modalId }}-subcategory">Subcategory</label>
+                        <select id="{{ $modalId }}-subcategory" class="form-control-erp">
+                            <option value="">Select Subcategory...</option>
+                        </select>
+                    </div>
+                </div>
+                <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 14px;">
                     <div class="form-group">
                         <label class="form-label required" for="{{ $modalId }}-unit">Stock Unit</label>
                         <select id="{{ $modalId }}-unit" class="form-control-erp" required>
@@ -61,6 +69,8 @@
             openModal(modalId);
         };
 
+        window.quickMaterialCategories = window.quickMaterialCategories || [];
+
         window.loadQuickMaterialCategories = async function (modalId) {
             const select = document.getElementById(modalId + '-category');
             if (select.dataset.loaded === '1' && select.options.length > 0) return;
@@ -72,16 +82,18 @@
                 return;
             }
             const categories = await res.json();
+            window.quickMaterialCategories = categories;
             select.innerHTML = '<option value="">Select Category...</option>';
-            categories.forEach(category => {
+            categories.filter(category => !category.parent_id).forEach(category => {
                 const option = document.createElement('option');
                 option.value = category.id;
                 option.dataset.slug = category.slug || '';
-                option.textContent = category.name;
+                option.dataset.code = category.code || '';
+                option.textContent = category.code ? (category.code + ' · ' + category.name) : category.name;
                 select.appendChild(option);
             });
             select.dataset.loaded = '1';
-            const copper = [...select.options].find(option => option.dataset.slug === 'copper');
+            const copper = [...select.options].find(option => option.dataset.slug === 'copper' || option.dataset.code === 'RW');
             if (copper) select.value = copper.value;
         };
 
@@ -89,9 +101,22 @@
             const select = document.getElementById(modalId + '-category');
             const option = select.options[select.selectedIndex];
             const slug = option ? option.dataset.slug : '';
+            const code = option ? option.dataset.code : '';
             const copperRow = document.getElementById(modalId + '-copper-row');
             const swgInput = document.getElementById(modalId + '-swg');
-            if (slug === 'copper') {
+            const subSelect = document.getElementById(modalId + '-subcategory');
+            if (subSelect) {
+                subSelect.innerHTML = '<option value="">Select Subcategory...</option>';
+                (window.quickMaterialCategories || []).filter(function (category) {
+                    return String(category.parent_id) === String(select.value);
+                }).forEach(function (category) {
+                    const subOption = document.createElement('option');
+                    subOption.value = category.id;
+                    subOption.textContent = category.name;
+                    subSelect.appendChild(subOption);
+                });
+            }
+            if (slug === 'copper' || code === 'RW') {
                 copperRow.style.display = 'grid';
                 swgInput.required = true;
             } else {
@@ -116,6 +141,7 @@
                     body: JSON.stringify({
                         name: document.getElementById(modalId + '-name').value,
                         category_id: document.getElementById(modalId + '-category').value,
+                        subcategory_id: document.getElementById(modalId + '-subcategory').value || null,
                         unit: document.getElementById(modalId + '-unit').value,
                         swg_gauge: document.getElementById(modalId + '-swg').value || null,
                         diameter: document.getElementById(modalId + '-diameter').value || null

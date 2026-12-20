@@ -47,7 +47,7 @@ class BarcodeController extends Controller
         }
 
         // 2. Check Material Lot
-        $lot = MaterialLot::with(['material', 'supplier', 'location'])
+        $lot = MaterialLot::with(['material.category', 'material.subcategory', 'supplier', 'location'])
             ->where(function ($q) use ($code) {
                 $q->where('barcode', $code)->orWhere('lot_number', $code);
             })
@@ -58,7 +58,7 @@ class BarcodeController extends Controller
                 'found' => true,
                 'type' => 'material_lot',
                 'title' => "Material Lot {$lot->lot_number}",
-                'subtitle' => "{$lot->material?->name} ({$lot->material?->category?->name})",
+                'subtitle' => "{$lot->material?->name} ({$lot->material?->categoryLabel()})",
                 'status' => $lot->is_active ? 'ACTIVE' : 'INACTIVE',
                 'location' => $lot->location?->name ?? 'Store',
                 'current_stock' => $lot->current_weight . ' ' . $lot->material?->unit,

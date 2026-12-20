@@ -11,7 +11,10 @@
         <h1 class="page-title">Materials & Copper Master</h1>
         <p class="page-subtitle">Manage raw materials, copper wire gauges, insulation, and inventory reorder levels</p>
     </div>
-    <div>
+    <div style="display: flex; gap: 8px; flex-wrap: wrap;">
+        <a href="{{ url('/inventory') }}" class="btn-erp btn-erp-secondary">
+            <i class="fa-solid fa-arrow-left"></i> Back to Inventory
+        </a>
         <button type="button" class="btn-erp btn-erp-primary" onclick="openAddMaterialModal()">
             <i class="fa-solid fa-plus"></i> Add Material / Copper
         </button>
@@ -54,6 +57,7 @@
                     <th>Item Code</th>
                     <th>Material Name</th>
                     <th>Category</th>
+                    <th>Subcategory</th>
                     <th>Unit</th>
                     <th>SWG / Gauge</th>
                     <th>Current Stock</th>
@@ -78,6 +82,7 @@
                         <td>
                             <span class="user-badge" style="background: #f1f5f9; color: #334155;">{{ $material->category?->name }}</span>
                         </td>
+                        <td>{{ $material->subcategory?->name ?? '—' }}</td>
                         <td>{{ $material->unit }}</td>
                         <td class="mono">{{ $material->swg_gauge ?? '—' }}</td>
                         <td class="mono">
@@ -130,17 +135,32 @@
 
                 <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 14px;">
                     <div class="form-group">
-                        <label class="form-label required" for="mat-category">Category</label>
+                        <label class="form-label required" for="mat-category">Main Category</label>
                         <div style="display: flex; gap: 0; align-items: stretch; width: 100%;">
                             <div style="flex: 1; min-width: 0;">
                                 <select id="mat-category" name="category_id" class="form-control-erp" required onchange="handleCategoryChange()"></select>
                             </div>
-                            <button type="button" class="btn-erp btn-erp-primary" onclick="openQuickCategoryModal()" title="Add Category" style="width: 44px; min-width: 44px; height: 44px; padding: 0;">
+                            <button type="button" class="btn-erp btn-erp-primary" onclick="openQuickCategoryModal('main')" title="Add Category" style="width: 44px; min-width: 44px; height: 44px; padding: 0;">
                                 <i class="fa-solid fa-plus"></i>
                             </button>
                         </div>
                     </div>
+                    <div class="form-group">
+                        <label class="form-label" for="mat-subcategory">Subcategory</label>
+                        <div style="display: flex; gap: 0; align-items: stretch; width: 100%;">
+                            <div style="flex: 1; min-width: 0;">
+                                <select id="mat-subcategory" name="subcategory_id" class="form-control-erp">
+                                    <option value="">Select Subcategory...</option>
+                                </select>
+                            </div>
+                            <button type="button" class="btn-erp btn-erp-primary" onclick="openQuickCategoryModal('sub')" title="Add Subcategory" style="width: 44px; min-width: 44px; height: 44px; padding: 0;">
+                                <i class="fa-solid fa-plus"></i>
+                            </button>
+                        </div>
+                    </div>
+                </div>
 
+                <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 14px;">
                     <div class="form-group">
                         <label class="form-label required" for="mat-unit">Stock Unit</label>
                         <select id="mat-unit" name="unit" class="form-control-erp" required>
@@ -198,10 +218,11 @@
 <div class="erp-modal-backdrop" id="quick-category-modal" style="z-index: 2100;">
     <div class="erp-modal" style="max-width: 440px;">
         <div class="erp-modal-header">
-            <h3 class="erp-modal-title">Add Category</h3>
+            <h3 class="erp-modal-title" id="quick-category-modal-title">Add Category</h3>
             <button type="button" class="erp-modal-close" onclick="closeModal('quick-category-modal')">&times;</button>
         </div>
         <form id="quick-category-form" onsubmit="saveQuickCategory(event)">
+            <input type="hidden" id="quick-category-mode" value="main">
             <div class="erp-modal-body">
                 <div class="form-group">
                     <label class="form-label required" for="quick-category-name">Category Name</label>
@@ -219,12 +240,16 @@
 
 @push('scripts')
 <script>
+    let allCategories = [];
+
     function fillCategorySelect(select, categories, selected) {
         categories.forEach(function (category) {
             const option = document.createElement('option');
             option.value = category.id;
-            option.dataset.slug = category.slug;
-            option.textContent = category.name;
+            option.dataset.slug = category.slug || '';
+            option.dataset.code = category.code || '';
+            option.dataset.parentId = category.parent_id || '';
+            option.textContent = category.code ? (category.code + ' · ' + category.name) : category.name;
             if (selected && (String(selected) === String(category.id) || selected === category.slug)) {
                 option.selected = true;
             }
@@ -239,9 +264,11 @@
         if (!res.ok) throw new Error('Unable to load categories');
         return res.json();
     }).then(function (categories) {
+        allCategories = categories;
+        const mains = categories.filter(function (category) { return !category.parent_id; });
         const filter = document.getElementById('filter-category');
-        fillCategorySelect(filter, categories, filter.dataset.selected);
-        fillCategorySelect(document.getElementById('mat-category'), categories, '');
+        fillCategorySelect(filter, mains, filter.dataset.selected);
+        fillCategorySelect(document.getElementById('mat-category'), mains, '');
         return categories;
     }).catch(function () {
         showToast('Could not load categories.', 'error');
@@ -252,9 +279,25 @@
         const select = document.getElementById('mat-category');
         const option = select.options[select.selectedIndex];
         const slug = option ? option.dataset.slug : '';
+        const code = option ? option.dataset.code : '';
         const copperRow = document.getElementById('copper-fields-row');
         const swgInput = document.getElementById('mat-swg');
-        if (slug === 'copper') {
+        const mainId = select.value;
+        const subSelect = document.getElementById('mat-subcategory');
+        const currentSub = subSelect.value;
+        subSelect.innerHTML = '<option value="">Select Subcategory...</option>';
+        allCategories.filter(function (category) {
+            return String(category.parent_id) === String(mainId);
+        }).forEach(function (category) {
+            const subOption = document.createElement('option');
+            subOption.value = category.id;
+            subOption.textContent = category.name;
+            subSelect.appendChild(subOption);
+        });
+        if (currentSub && [...subSelect.options].some(item => String(item.value) === String(currentSub))) {
+            subSelect.value = currentSub;
+        }
+        if (slug === 'copper' || code === 'RW') {
             copperRow.style.display = 'grid';
             swgInput.required = true;
         } else {
@@ -286,6 +329,9 @@
             document.getElementById('material-id').value = mat.id;
             document.getElementById('mat-name').value = mat.name;
             document.getElementById('mat-category').value = mat.category_id;
+            document.getElementById('mat-subcategory').value = '';
+            handleCategoryChange();
+            document.getElementById('mat-subcategory').value = mat.subcategory_id || '';
             document.getElementById('mat-unit').value = mat.unit;
             document.getElementById('mat-swg').value = mat.swg_gauge || '';
             document.getElementById('mat-diameter').value = mat.diameter || '';
@@ -294,7 +340,6 @@
             if (rateInput) rateInput.value = mat.unit_rate || '';
             document.getElementById('mat-min').value = mat.min_stock_level || '';
             document.getElementById('mat-desc').value = mat.description || '';
-            handleCategoryChange();
             openModal('material-modal');
         });
     }
@@ -308,6 +353,7 @@
         const payload = {
             name: document.getElementById('mat-name').value,
             category_id: document.getElementById('mat-category').value,
+            subcategory_id: document.getElementById('mat-subcategory').value || null,
             unit: document.getElementById('mat-unit').value,
             swg_gauge: document.getElementById('mat-swg').value || null,
             diameter: document.getElementById('mat-diameter').value || null,
@@ -358,22 +404,35 @@
         const option = document.createElement('option');
         option.value = category.id;
         option.dataset.slug = category.slug || '';
-        option.textContent = category.name;
+        option.dataset.code = category.code || '';
+        option.dataset.parentId = category.parent_id || '';
+        option.textContent = category.code ? (category.code + ' · ' + category.name) : category.name;
         select.appendChild(option);
     }
 
-    function openQuickCategoryModal() {
+    function openQuickCategoryModal(mode) {
         document.getElementById('quick-category-form').reset();
+        document.getElementById('quick-category-mode').value = mode || 'main';
+        document.getElementById('quick-category-modal-title').innerText = mode === 'sub' ? 'Add Subcategory' : 'Add Category';
+        if (mode === 'sub' && !document.getElementById('mat-category').value) {
+            showToast('Select a main category first.', 'error');
+            return;
+        }
         openModal('quick-category-modal');
     }
 
     async function saveQuickCategory(e) {
         e.preventDefault();
         const btn = document.getElementById('save-quick-category-btn');
+        const mode = document.getElementById('quick-category-mode').value;
         btn.disabled = true;
         btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Saving...';
 
         try {
+            const payload = { name: document.getElementById('quick-category-name').value };
+            if (mode === 'sub') {
+                payload.parent_id = document.getElementById('mat-category').value;
+            }
             const res = await fetch(APP_URL + '/api/material-categories', {
                 method: 'POST',
                 headers: {
@@ -381,18 +440,24 @@
                     'X-CSRF-TOKEN': csrfToken,
                     'Accept': 'application/json'
                 },
-                body: JSON.stringify({ name: document.getElementById('quick-category-name').value })
+                body: JSON.stringify(payload)
             });
             const data = await res.json();
             if (res.ok) {
-                appendCategoryOption(document.getElementById('mat-category'), data.category);
-                appendCategoryOption(document.getElementById('filter-category'), data.category);
-                document.getElementById('mat-category').value = data.category.id;
-                handleCategoryChange();
+                allCategories.push(data.category);
+                if (mode === 'sub') {
+                    handleCategoryChange();
+                    document.getElementById('mat-subcategory').value = data.category.id;
+                } else {
+                    appendCategoryOption(document.getElementById('mat-category'), data.category);
+                    appendCategoryOption(document.getElementById('filter-category'), data.category);
+                    document.getElementById('mat-category').value = data.category.id;
+                    handleCategoryChange();
+                }
                 closeModal('quick-category-modal');
                 showToast(data.message || 'Category created successfully.');
             } else {
-                const message = data.errors && data.errors.name ? data.errors.name[0] : (data.message || 'Error saving category');
+                const message = data.errors ? Object.values(data.errors).flat()[0] : (data.message || 'Error saving category');
                 showToast(message, 'error');
             }
         } catch (err) {

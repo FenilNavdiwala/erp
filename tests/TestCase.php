@@ -4,6 +4,7 @@ namespace Tests;
 
 use App\Models\Role;
 use App\Models\User;
+use App\Services\JwtService;
 use Database\Seeders\RoleAndPermissionSeeder;
 use Illuminate\Foundation\Testing\TestCase as BaseTestCase;
 use Illuminate\Support\Facades\Hash;
@@ -25,6 +26,7 @@ abstract class TestCase extends BaseTestCase
             ]);
         }
         $this->actingAs($user);
+        $this->withToken(JwtService::issue($user)['token']);
         return $user;
     }
 
@@ -40,6 +42,7 @@ abstract class TestCase extends BaseTestCase
             'is_active' => true,
         ]);
         $this->actingAs($user);
+        $this->withToken(JwtService::issue($user)['token']);
         return $user;
     }
 
