@@ -138,9 +138,12 @@ class RepairWorkDetailsConfig
 
         $shaftScope = (array) ($report['shaft_repair_scope']['items'] ?? []);
         $shaftOther = trim((string) ($report['shaft_repair_scope']['others_text'] ?? ''));
+        $hasCustomShaft = collect($report['shaft_repair_scope']['custom'] ?? [])
+            ->contains(fn ($r) => !empty($r['checked']) && trim((string) ($r['label'] ?? '')) !== '');
         $needsMechanical = !$isRejected && (
             $jobCard->mechanical_repair_required === true
             || count($shaftScope) > 0
+            || $hasCustomShaft
             || $shaftOther !== ''
             || in_array('major_repair', $jobScopes, true)
             || in_array('both', $jobScopes, true)
@@ -154,9 +157,11 @@ class RepairWorkDetailsConfig
         $visualDone = !empty($report['approval']['inspected_by'])
             || $jobCard->initial_inspection_done === true
             || collect($report['visual_inspection'] ?? [])->contains(fn ($r) => !empty($r['condition']))
+            || collect($report['visual_inspection']['custom'] ?? [])->contains(fn ($r) => !empty($r['condition']) || trim((string) ($r['label'] ?? '')) !== '')
             || in_array($motorStatus, ['DISMANTLING', 'REWINDING', 'MECHANICAL_REPAIR', 'MACHINING', 'BALANCING', 'VARNISHING_VPI', 'TESTING', 'FINISHED', 'READY_FOR_DISPATCH', 'DISPATCHED'], true);
 
-        $dismantlingMechanicalDone = collect($report['dismantling_mechanical'] ?? [])->contains(fn ($r) => !empty($r['condition']));
+        $dismantlingMechanicalDone = collect($report['dismantling_mechanical'] ?? [])->contains(fn ($r) => !empty($r['condition']))
+            || collect($report['dismantling_mechanical']['custom'] ?? [])->contains(fn ($r) => !empty($r['condition']) || trim((string) ($r['label'] ?? '')) !== '');
         $dismantlingDone = $jobCard->dismantling_date !== null
             || $dismantlingMechanicalDone
             || in_array($motorStatus, ['REWINDING', 'MECHANICAL_REPAIR', 'MACHINING', 'BALANCING', 'VARNISHING_VPI', 'TESTING', 'FINISHED', 'READY_FOR_DISPATCH', 'DISPATCHED'], true);
@@ -167,6 +172,10 @@ class RepairWorkDetailsConfig
         ))->contains(fn ($v) => trim((string) $v) !== '' && trim((string) $v) !== '0');
 
         $hasMechanicalMeasurement = collect($report['mechanical_measurements'] ?? [])->contains(
+            fn ($r) => trim((string) ($r['de'] ?? '')) !== ''
+                || trim((string) ($r['nde'] ?? '')) !== ''
+                || trim((string) ($r['limit'] ?? '')) !== ''
+        ) || collect($report['mechanical_measurements']['custom'] ?? [])->contains(
             fn ($r) => trim((string) ($r['de'] ?? '')) !== ''
                 || trim((string) ($r['nde'] ?? '')) !== ''
                 || trim((string) ($r['limit'] ?? '')) !== ''
@@ -570,6 +579,52 @@ class RepairWorkDetailsConfig
             ];
         }
 
+        // Custom Section E & B items checked For Quotation
+        foreach ((array) ($dm['custom'] ?? []) as $cRow) {
+            if (empty($cRow['for_quotation'])) {
+                continue;
+            }
+            $label = trim((string) ($cRow['label'] ?? ''));
+            if ($label === '') {
+                continue;
+            }
+            $obs = trim((string) ($cRow['observation'] ?? ''));
+            $cond = trim((string) ($cRow['condition'] ?? ''));
+            $reason = $obs !== '' ? $obs : ($cond !== '' ? $cond : 'Damaged / requires attention');
+            $items[] = [
+                'category' => 'Replacement',
+                'description' => $label . ' Repair / Replacement',
+                'fir_observation' => $reason,
+                'work_type' => 'Replacement',
+                'quantity' => 1,
+                'unit' => 'Job',
+                'rate' => 0,
+                'remarks' => '',
+            ];
+        }
+        foreach ((array) ($vi['custom'] ?? []) as $cRow) {
+            if (empty($cRow['for_quotation'])) {
+                continue;
+            }
+            $label = trim((string) ($cRow['label'] ?? ''));
+            if ($label === '') {
+                continue;
+            }
+            $obs = trim((string) ($cRow['observation'] ?? ''));
+            $cond = trim((string) ($cRow['condition'] ?? ''));
+            $reason = $obs !== '' ? $obs : ($cond !== '' ? $cond : 'Damaged / requires replacement');
+            $items[] = [
+                'category' => 'Replacement',
+                'description' => $label,
+                'fir_observation' => $reason,
+                'work_type' => 'Replacement',
+                'quantity' => 1,
+                'unit' => 'Nos.',
+                'rate' => 0,
+                'remarks' => '',
+            ];
+        }
+
         // 3. Section G: Shaft & Component Repair Scope items checked For Quotation
         $shaftForQuote = (array) ($sr['for_quotation'] ?? []);
         foreach ($shaftCfg as $key => $label) {
@@ -592,6 +647,25 @@ class RepairWorkDetailsConfig
                 'category' => 'Machining',
                 'description' => trim((string) $sr['others_text']),
                 'fir_observation' => 'As per FIR Shaft & Component Scope',
+                'work_type' => 'Machining',
+                'quantity' => 1,
+                'unit' => 'Job',
+                'rate' => 0,
+                'remarks' => '',
+            ];
+        }
+        foreach ((array) ($sr['custom'] ?? []) as $cRow) {
+            if (empty($cRow['for_quotation'])) {
+                continue;
+            }
+            $label = trim((string) ($cRow['label'] ?? ''));
+            if ($label === '') {
+                continue;
+            }
+            $items[] = [
+                'category' => 'Machining',
+                'description' => $label,
+                'fir_observation' => 'Required as per Shaft & Component Repair Scope',
                 'work_type' => 'Machining',
                 'quantity' => 1,
                 'unit' => 'Job',

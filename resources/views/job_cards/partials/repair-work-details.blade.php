@@ -52,6 +52,63 @@
         gap: 8px;
     }
 
+    .rw-add-btn {
+        margin-left: auto;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 4px;
+        background: rgba(255, 255, 255, 0.18);
+        color: #fff;
+        border: 1px solid rgba(255, 255, 255, 0.45);
+        border-radius: 5px;
+        padding: 2px 8px;
+        font-size: 0.75rem;
+        font-weight: 700;
+        cursor: pointer;
+        line-height: 1.3;
+        transition: background 0.15s ease;
+    }
+
+    .rw-add-btn:hover {
+        background: rgba(255, 255, 255, 0.3);
+    }
+
+    .rw-del-btn {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        width: 22px;
+        height: 22px;
+        border-radius: 4px;
+        border: 1px solid #fecaca;
+        background: #fef2f2;
+        color: #dc2626;
+        font-size: 0.75rem;
+        cursor: pointer;
+        flex-shrink: 0;
+    }
+
+    .rw-del-btn:hover {
+        background: #fee2e2;
+    }
+
+    .rw-custom-cell {
+        display: flex;
+        align-items: center;
+        gap: 5px;
+    }
+
+    .rw-custom-core-row {
+        display: grid;
+        grid-template-columns: 1.4fr 0.8fr 0.85fr 1.2fr auto;
+        gap: 6px;
+        align-items: center;
+        margin-top: 8px;
+        padding-top: 8px;
+        border-top: 1px dashed #cbd5e1;
+    }
+
     .rw-body {
         padding: 12px;
     }
@@ -692,7 +749,12 @@
     <div class="rw-row-2" style="grid-template-columns: 1.45fr 1fr;">
         <!-- B. Visual Inspection Before Dismantling -->
         <div class="rw-box">
-            <div class="rw-hdr"><i class="fa-solid fa-eye"></i> B. Visual Inspection Before Dismantling</div>
+            <div class="rw-hdr">
+                <i class="fa-solid fa-eye"></i> B. Visual Inspection Before Dismantling
+                <button type="button" class="rw-add-btn" onclick="rwAddVisualRow()" title="Add visual inspection item">
+                    <i class="fa-solid fa-plus"></i>
+                </button>
+            </div>
             <div class="table-responsive">
             <table class="rw-tbl">
                 <thead>
@@ -703,7 +765,7 @@
                         <th class="rw-fq-th">For Quotation</th>
                     </tr>
                 </thead>
-                <tbody>
+                <tbody id="rw-visual-tbody">
                     @foreach ($visualItems as $itemKey => $cfg)
                         @php
                             $cond = old(
@@ -739,6 +801,43 @@
                             </td>
                         </tr>
                     @endforeach
+                    @php
+                        $viCustom = old('repair_report.visual_inspection.custom', $vi['custom'] ?? []);
+                        $viCustom = is_array($viCustom) ? array_values($viCustom) : [];
+                    @endphp
+                    @foreach ($viCustom as $cIdx => $cRow)
+                        <tr class="rw-custom-row">
+                            <td>
+                                <div class="rw-custom-cell">
+                                    <button type="button" class="rw-del-btn" onclick="rwRemoveRow(this)" title="Remove row">&times;</button>
+                                    <input type="text"
+                                        name="repair_report[visual_inspection][custom][{{ $cIdx }}][label]"
+                                        value="{{ $cRow['label'] ?? '' }}"
+                                        placeholder="Custom item..."
+                                        oninput="rwSyncCustomFqLabel(this)">
+                                </div>
+                            </td>
+                            <td>
+                                <select name="repair_report[visual_inspection][custom][{{ $cIdx }}][condition]">
+                                    <option value="">Select</option>
+                                    @foreach (['OK', 'Damage', 'Crack', 'Missing', 'Burnt', 'Tight', 'Jam', 'Noise', 'Brittle', 'Rusted', 'NA'] as $opt)
+                                        <option value="{{ $opt }}" @selected(($cRow['condition'] ?? '') === $opt)>{{ $opt }}</option>
+                                    @endforeach
+                                </select>
+                            </td>
+                            <td>
+                                <input type="text"
+                                    name="repair_report[visual_inspection][custom][{{ $cIdx }}][observation]"
+                                    value="{{ $cRow['observation'] ?? '' }}">
+                            </td>
+                            <td class="rw-fq-td">
+                                <input type="checkbox" class="rw-fq-chk" data-fq-section="Visual"
+                                    data-fq-label="{{ $cRow['label'] ?? 'Custom Visual Item' }}"
+                                    name="repair_report[visual_inspection][custom][{{ $cIdx }}][for_quotation]"
+                                    value="1" @checked(!empty($cRow['for_quotation'])) onchange="rwUpdateQuotationCount()">
+                            </td>
+                        </tr>
+                    @endforeach
                 </tbody>
             </table>
             </div>
@@ -747,7 +846,12 @@
         <!-- D. Core Test + Inspection Remark / Disposition -->
         <div>
             <div class="rw-box">
-                <div class="rw-hdr"><i class="fa-solid fa-table-cells"></i> D. Core Test (If Applicable)</div>
+                <div class="rw-hdr">
+                    <i class="fa-solid fa-table-cells"></i> D. Core Test (If Applicable)
+                    <button type="button" class="rw-add-btn" onclick="rwAddCoreTestRow()" title="Add core test entry">
+                        <i class="fa-solid fa-plus"></i>
+                    </button>
+                </div>
                 <div class="rw-body">
                     <div class="rw-kv-row">
                         <label>Core Loop Test</label>
@@ -774,6 +878,32 @@
                             <option value="NA" @selected($coreRes === 'NA')>NA</option>
                         </select>
                     </div>
+                    @php
+                        $ctCustom = old('repair_report.core_test.custom', $ct['custom'] ?? []);
+                        $ctCustom = is_array($ctCustom) ? array_values($ctCustom) : [];
+                    @endphp
+                    <div id="rw-core-custom-list">
+                        @foreach ($ctCustom as $cIdx => $cRow)
+                            <div class="rw-custom-core-row rw-custom-row">
+                                <input type="text" class="rw-input"
+                                    name="repair_report[core_test][custom][{{ $cIdx }}][test_name]"
+                                    value="{{ $cRow['test_name'] ?? '' }}" placeholder="Test / Location">
+                                <input type="text" class="rw-input"
+                                    name="repair_report[core_test][custom][{{ $cIdx }}][reading_a]"
+                                    value="{{ $cRow['reading_a'] ?? '' }}" placeholder="Reading (A)">
+                                <select name="repair_report[core_test][custom][{{ $cIdx }}][result]" class="rw-select">
+                                    <option value="">Result</option>
+                                    @foreach (['Pass', 'Fail', 'NA'] as $opt)
+                                        <option value="{{ $opt }}" @selected(($cRow['result'] ?? '') === $opt)>{{ $opt }}</option>
+                                    @endforeach
+                                </select>
+                                <input type="text" class="rw-input"
+                                    name="repair_report[core_test][custom][{{ $cIdx }}][remarks]"
+                                    value="{{ $cRow['remarks'] ?? '' }}" placeholder="Remarks">
+                                <button type="button" class="rw-del-btn" onclick="rwRemoveRow(this)" title="Remove row">&times;</button>
+                            </div>
+                        @endforeach
+                    </div>
                 </div>
             </div>
 
@@ -787,7 +917,12 @@
 
     <!-- C. Incoming Electrical Tests (Pre-Repair) -->
     <div class="rw-box">
-        <div class="rw-hdr"><i class="fa-solid fa-bolt"></i> C. Incoming Electrical Tests (Pre-Repair)</div>
+        <div class="rw-hdr">
+            <i class="fa-solid fa-bolt"></i> C. Incoming Electrical Tests (Pre-Repair)
+            <button type="button" class="rw-add-btn" onclick="rwAddElectricalRow()" title="Add electrical test entry">
+                <i class="fa-solid fa-plus"></i>
+            </button>
+        </div>
         <div class="rw-body">
             @php
                 $etVal = fn(string $path, string $default = '') => old(
@@ -1165,6 +1300,75 @@
                 </div>
             </div>
 
+            @php
+                $etCustom = old('repair_report.electrical_tests.custom', $et['custom'] ?? []);
+                $etCustom = is_array($etCustom) ? array_values($etCustom) : [];
+            @endphp
+            <!-- Additional Electrical Test Entries -->
+            <div class="rw-et-sub" id="rw-et-custom-wrap" style="{{ count($etCustom) === 0 ? 'display:none;' : '' }}">
+                <div class="rw-et-bar">
+                    <div class="rw-et-title">6. ADDITIONAL ELECTRICAL TEST ENTRIES</div>
+                </div>
+                <div class="table-responsive">
+                <table class="rw-et-tbl">
+                    <thead>
+                        <tr>
+                            <th style="width: 20%;">Test Name / Connection</th>
+                            <th style="width: 16%;">Instrument / Voltage</th>
+                            <th style="width: 20%;">Reading(s)</th>
+                            <th style="width: 12%;">Limit</th>
+                            <th style="width: 16%;">Result</th>
+                            <th style="width: 16%;">Remarks</th>
+                        </tr>
+                    </thead>
+                    <tbody id="rw-et-custom-tbody">
+                        @foreach ($etCustom as $cIdx => $cRow)
+                            <tr class="rw-custom-row">
+                                <td>
+                                    <div class="rw-custom-cell">
+                                        <button type="button" class="rw-del-btn" onclick="rwRemoveElectricalRow(this)" title="Remove row">&times;</button>
+                                        <input type="text"
+                                            name="repair_report[electrical_tests][custom][{{ $cIdx }}][test_name]"
+                                            value="{{ $cRow['test_name'] ?? '' }}" placeholder="Test name..." style="text-align:left;">
+                                    </div>
+                                </td>
+                                <td>
+                                    <input type="text"
+                                        name="repair_report[electrical_tests][custom][{{ $cIdx }}][instrument]"
+                                        value="{{ $cRow['instrument'] ?? '' }}" placeholder="Instrument / V" style="text-align:left;">
+                                </td>
+                                <td>
+                                    <input type="text"
+                                        name="repair_report[electrical_tests][custom][{{ $cIdx }}][readings]"
+                                        value="{{ $cRow['readings'] ?? '' }}" placeholder="U / V / W or value">
+                                </td>
+                                <td>
+                                    <input type="text"
+                                        name="repair_report[electrical_tests][custom][{{ $cIdx }}][limit]"
+                                        value="{{ $cRow['limit'] ?? '' }}" placeholder="Limit">
+                                </td>
+                                <td>
+                                    <div class="rw-et-res">
+                                        @foreach (['Pass', 'Fail', 'N/A'] as $opt)
+                                            <label><input type="radio"
+                                                    name="repair_report[electrical_tests][custom][{{ $cIdx }}][result]"
+                                                    value="{{ $opt }}" @checked(($cRow['result'] ?? '') === $opt)>
+                                                {{ $opt }}</label>
+                                        @endforeach
+                                    </div>
+                                </td>
+                                <td>
+                                    <input type="text"
+                                        name="repair_report[electrical_tests][custom][{{ $cIdx }}][remarks]"
+                                        value="{{ $cRow['remarks'] ?? '' }}" style="text-align:left;">
+                                </td>
+                            </tr>
+                        @endforeach
+                    </tbody>
+                </table>
+                </div>
+            </div>
+
             <!-- Overall Electrical Test Footer -->
             <div style="display: flex; align-items: center; padding-top: 6px;">
                 <div
@@ -1186,8 +1390,12 @@
     <div class="rw-row-3-b">
         <!-- E. Inspection After Dismantling – Mechanical Condition -->
         <div class="rw-box">
-            <div class="rw-hdr"><i class="fa-solid fa-gear"></i> E. Inspection After Dismantling – Mechanical
-                Condition</div>
+            <div class="rw-hdr">
+                <i class="fa-solid fa-gear"></i> E. Inspection After Dismantling – Mechanical Condition
+                <button type="button" class="rw-add-btn" onclick="rwAddDismantlingRow()" title="Add mechanical condition item">
+                    <i class="fa-solid fa-plus"></i>
+                </button>
+            </div>
             <div class="table-responsive">
             <table class="rw-tbl">
                 <thead>
@@ -1198,7 +1406,7 @@
                         <th class="rw-fq-th">For Quotation</th>
                     </tr>
                 </thead>
-                <tbody>
+                <tbody id="rw-dismantling-tbody">
                     @foreach ($dismantlingItems as $itemKey => $cfg)
                         @php
                             $cond = old(
@@ -1234,6 +1442,80 @@
                             </td>
                         </tr>
                     @endforeach
+                    @php
+                        $viCustom = old('repair_report.visual_inspection.custom', $vi['custom'] ?? []);
+                        $viCustom = is_array($viCustom) ? array_values($viCustom) : [];
+                    @endphp
+                    @foreach ($viCustom as $cIdx => $cRow)
+                        <tr class="rw-custom-row">
+                            <td>
+                                <div class="rw-custom-cell">
+                                    <button type="button" class="rw-del-btn" onclick="rwRemoveRow(this)" title="Remove row">&times;</button>
+                                    <input type="text"
+                                        name="repair_report[visual_inspection][custom][{{ $cIdx }}][label]"
+                                        value="{{ $cRow['label'] ?? '' }}"
+                                        placeholder="Custom item..."
+                                        oninput="rwSyncCustomFqLabel(this)">
+                                </div>
+                            </td>
+                            <td>
+                                <select name="repair_report[visual_inspection][custom][{{ $cIdx }}][condition]">
+                                    <option value="">Select</option>
+                                    @foreach (['OK', 'Damage', 'Crack', 'Missing', 'Burnt', 'Tight', 'Jam', 'Noise', 'Brittle', 'Rusted', 'NA'] as $opt)
+                                        <option value="{{ $opt }}" @selected(($cRow['condition'] ?? '') === $opt)>{{ $opt }}</option>
+                                    @endforeach
+                                </select>
+                            </td>
+                            <td>
+                                <input type="text"
+                                    name="repair_report[visual_inspection][custom][{{ $cIdx }}][observation]"
+                                    value="{{ $cRow['observation'] ?? '' }}">
+                            </td>
+                            <td class="rw-fq-td">
+                                <input type="checkbox" class="rw-fq-chk" data-fq-section="Visual"
+                                    data-fq-label="{{ $cRow['label'] ?? 'Custom Visual Item' }}"
+                                    name="repair_report[visual_inspection][custom][{{ $cIdx }}][for_quotation]"
+                                    value="1" @checked(!empty($cRow['for_quotation'])) onchange="rwUpdateQuotationCount()">
+                            </td>
+                        </tr>
+                    @endforeach
+                    @php
+                        $dmCustom = old('repair_report.dismantling_mechanical.custom', $dm['custom'] ?? []);
+                        $dmCustom = is_array($dmCustom) ? array_values($dmCustom) : [];
+                    @endphp
+                    @foreach ($dmCustom as $cIdx => $cRow)
+                        <tr class="rw-custom-row">
+                            <td>
+                                <div class="rw-custom-cell">
+                                    <button type="button" class="rw-del-btn" onclick="rwRemoveRow(this)" title="Remove row">&times;</button>
+                                    <input type="text"
+                                        name="repair_report[dismantling_mechanical][custom][{{ $cIdx }}][label]"
+                                        value="{{ $cRow['label'] ?? '' }}"
+                                        placeholder="Custom item..."
+                                        oninput="rwSyncCustomFqLabel(this)">
+                                </div>
+                            </td>
+                            <td>
+                                <select name="repair_report[dismantling_mechanical][custom][{{ $cIdx }}][condition]">
+                                    <option value="">Select</option>
+                                    @foreach (['OK', 'Blast', 'Burnt', 'Damage', 'Needs Overhauling', 'Rubbed', 'Jam', 'Noise', 'Crack', 'Worn', 'Scored', 'Bent', 'Hot Spot', 'NA'] as $opt)
+                                        <option value="{{ $opt }}" @selected(($cRow['condition'] ?? '') === $opt)>{{ $opt }}</option>
+                                    @endforeach
+                                </select>
+                            </td>
+                            <td>
+                                <input type="text"
+                                    name="repair_report[dismantling_mechanical][custom][{{ $cIdx }}][observation]"
+                                    value="{{ $cRow['observation'] ?? '' }}">
+                            </td>
+                            <td class="rw-fq-td">
+                                <input type="checkbox" class="rw-fq-chk" data-fq-section="Dismantling"
+                                    data-fq-label="{{ $cRow['label'] ?? 'Custom Dismantling Item' }}"
+                                    name="repair_report[dismantling_mechanical][custom][{{ $cIdx }}][for_quotation]"
+                                    value="1" @checked(!empty($cRow['for_quotation'])) onchange="rwUpdateQuotationCount()">
+                            </td>
+                        </tr>
+                    @endforeach
                 </tbody>
             </table>
             </div>
@@ -1241,7 +1523,12 @@
 
         <!-- F. Mechanical Measurement Report -->
         <div class="rw-box">
-            <div class="rw-hdr"><i class="fa-solid fa-wrench"></i> F. Mechanical Measurement Report</div>
+            <div class="rw-hdr">
+                <i class="fa-solid fa-wrench"></i> F. Mechanical Measurement Report
+                <button type="button" class="rw-add-btn" onclick="rwAddMeasurementRow()" title="Add mechanical measurement">
+                    <i class="fa-solid fa-plus"></i>
+                </button>
+            </div>
             <div class="table-responsive">
             <table class="rw-tbl">
                 <thead>
@@ -1252,7 +1539,7 @@
                         <th style="width: 20%;">Standard / Limit</th>
                     </tr>
                 </thead>
-                <tbody>
+                <tbody id="rw-measurement-tbody">
                     @foreach ($measurementParams as $paramKey => $paramLabel)
                         <tr>
                             <td class="lbl">{{ $paramLabel }}</td>
@@ -1270,6 +1557,75 @@
                             </td>
                         </tr>
                     @endforeach
+                    @php
+                        $viCustom = old('repair_report.visual_inspection.custom', $vi['custom'] ?? []);
+                        $viCustom = is_array($viCustom) ? array_values($viCustom) : [];
+                    @endphp
+                    @foreach ($viCustom as $cIdx => $cRow)
+                        <tr class="rw-custom-row">
+                            <td>
+                                <div class="rw-custom-cell">
+                                    <button type="button" class="rw-del-btn" onclick="rwRemoveRow(this)" title="Remove row">&times;</button>
+                                    <input type="text"
+                                        name="repair_report[visual_inspection][custom][{{ $cIdx }}][label]"
+                                        value="{{ $cRow['label'] ?? '' }}"
+                                        placeholder="Custom item..."
+                                        oninput="rwSyncCustomFqLabel(this)">
+                                </div>
+                            </td>
+                            <td>
+                                <select name="repair_report[visual_inspection][custom][{{ $cIdx }}][condition]">
+                                    <option value="">Select</option>
+                                    @foreach (['OK', 'Damage', 'Crack', 'Missing', 'Burnt', 'Tight', 'Jam', 'Noise', 'Brittle', 'Rusted', 'NA'] as $opt)
+                                        <option value="{{ $opt }}" @selected(($cRow['condition'] ?? '') === $opt)>{{ $opt }}</option>
+                                    @endforeach
+                                </select>
+                            </td>
+                            <td>
+                                <input type="text"
+                                    name="repair_report[visual_inspection][custom][{{ $cIdx }}][observation]"
+                                    value="{{ $cRow['observation'] ?? '' }}">
+                            </td>
+                            <td class="rw-fq-td">
+                                <input type="checkbox" class="rw-fq-chk" data-fq-section="Visual"
+                                    data-fq-label="{{ $cRow['label'] ?? 'Custom Visual Item' }}"
+                                    name="repair_report[visual_inspection][custom][{{ $cIdx }}][for_quotation]"
+                                    value="1" @checked(!empty($cRow['for_quotation'])) onchange="rwUpdateQuotationCount()">
+                            </td>
+                        </tr>
+                    @endforeach
+                    @php
+                        $mmCustom = old('repair_report.mechanical_measurements.custom', $mm['custom'] ?? []);
+                        $mmCustom = is_array($mmCustom) ? array_values($mmCustom) : [];
+                    @endphp
+                    @foreach ($mmCustom as $cIdx => $cRow)
+                        <tr class="rw-custom-row">
+                            <td>
+                                <div class="rw-custom-cell">
+                                    <button type="button" class="rw-del-btn" onclick="rwRemoveRow(this)" title="Remove row">&times;</button>
+                                    <input type="text"
+                                        name="repair_report[mechanical_measurements][custom][{{ $cIdx }}][label]"
+                                        value="{{ $cRow['label'] ?? '' }}"
+                                        placeholder="Custom parameter...">
+                                </div>
+                            </td>
+                            <td>
+                                <input type="text"
+                                    name="repair_report[mechanical_measurements][custom][{{ $cIdx }}][de]"
+                                    value="{{ $cRow['de'] ?? '' }}">
+                            </td>
+                            <td>
+                                <input type="text"
+                                    name="repair_report[mechanical_measurements][custom][{{ $cIdx }}][nde]"
+                                    value="{{ $cRow['nde'] ?? '' }}">
+                            </td>
+                            <td>
+                                <input type="text"
+                                    name="repair_report[mechanical_measurements][custom][{{ $cIdx }}][limit]"
+                                    value="{{ $cRow['limit'] ?? '' }}">
+                            </td>
+                        </tr>
+                    @endforeach
                 </tbody>
             </table>
             </div>
@@ -1277,7 +1633,11 @@
 
         <!-- G. Shaft & Component Repair Scope (AMNS) -->
         <div class="rw-box">
-            <div class="rw-hdr"><i class="fa-solid fa-screwdriver-wrench"></i> G. Shaft &amp; Component Repair Scope
+            <div class="rw-hdr">
+                <i class="fa-solid fa-screwdriver-wrench"></i> G. Shaft &amp; Component Repair Scope
+                <button type="button" class="rw-add-btn" onclick="rwAddShaftScopeRow()" title="Add repair scope item">
+                    <i class="fa-solid fa-plus"></i>
+                </button>
             </div>
             <div class="table-responsive">
             <table class="rw-tbl">
@@ -1287,7 +1647,7 @@
                         <th class="rw-fq-th">For Quotation</th>
                     </tr>
                 </thead>
-                <tbody>
+                <tbody id="rw-shaft-tbody">
                     @foreach ($shaftScopeOptions as $scopeKey => $scopeLabel)
                         @php $sfq = old("repair_report.shaft_repair_scope.for_quotation.{$scopeKey}", $sr['for_quotation'][$scopeKey] ?? false); @endphp
                         <tr>
@@ -1306,7 +1666,35 @@
                             </td>
                         </tr>
                     @endforeach
-                    <tr>
+                    @php
+                        $srCustom = old('repair_report.shaft_repair_scope.custom', $sr['custom'] ?? []);
+                        $srCustom = is_array($srCustom) ? array_values($srCustom) : [];
+                    @endphp
+                    @foreach ($srCustom as $cIdx => $cRow)
+                        <tr class="rw-custom-row">
+                            <td>
+                                <div class="rw-custom-cell">
+                                    <button type="button" class="rw-del-btn" onclick="rwRemoveRow(this)" title="Remove row">&times;</button>
+                                    <input type="checkbox"
+                                        name="repair_report[shaft_repair_scope][custom][{{ $cIdx }}][checked]"
+                                        value="1" @checked(!empty($cRow['checked']))>
+                                    <input type="text"
+                                        name="repair_report[shaft_repair_scope][custom][{{ $cIdx }}][label]"
+                                        value="{{ $cRow['label'] ?? '' }}"
+                                        placeholder="Custom repair scope..."
+                                        oninput="rwSyncCustomFqLabel(this)"
+                                        style="height: 24px;">
+                                </div>
+                            </td>
+                            <td class="rw-fq-td">
+                                <input type="checkbox" class="rw-fq-chk" data-fq-section="Shaft/Machining"
+                                    data-fq-label="{{ $cRow['label'] ?? 'Custom Shaft Repair' }}"
+                                    name="repair_report[shaft_repair_scope][custom][{{ $cIdx }}][for_quotation]"
+                                    value="1" @checked(!empty($cRow['for_quotation'])) onchange="rwUpdateQuotationCount()">
+                            </td>
+                        </tr>
+                    @endforeach
+                    <tr id="rw-shaft-others-row">
                         <td>
                             <div style="display: flex; align-items: center; gap: 6px;">
                                 <span style="font-size: 0.74rem; font-weight: 600; white-space: nowrap;">Others
@@ -1724,5 +2112,199 @@
             const maxDev = Math.max(Math.abs(u - avg), Math.abs(v - avg), Math.abs(w - avg));
             unbEl.value = ((maxDev / avg) * 100).toFixed(2);
         }
+    };
+
+    window.rwNextIdx = function(container, selector) {
+        if (!container) return 0;
+        let max = -1;
+        container.querySelectorAll('input[name], select[name]').forEach((el) => {
+            const m = el.name.match(/\[custom\]\[(\d+)\]/);
+            if (m) {
+                const n = parseInt(m[1], 10);
+                if (!isNaN(n) && n > max) max = n;
+            }
+        });
+        return max + 1;
+    };
+
+    window.rwRemoveRow = function(btn) {
+        const row = btn.closest('.rw-custom-row');
+        if (row) row.remove();
+        if (typeof window.rwUpdateQuotationCount === 'function') {
+            window.rwUpdateQuotationCount();
+        }
+    };
+
+    window.rwRemoveElectricalRow = function(btn) {
+        window.rwRemoveRow(btn);
+        const tbody = document.getElementById('rw-et-custom-tbody');
+        const wrap = document.getElementById('rw-et-custom-wrap');
+        if (wrap && tbody && tbody.children.length === 0) {
+            wrap.style.display = 'none';
+        }
+    };
+
+    window.rwSyncCustomFqLabel = function(input) {
+        const row = input.closest('tr');
+        if (!row) return;
+        const chk = row.querySelector('.rw-fq-chk');
+        if (chk) {
+            chk.dataset.fqLabel = input.value.trim() || 'Custom Item';
+        }
+    };
+
+    window.rwAddVisualRow = function() {
+        const tbody = document.getElementById('rw-visual-tbody');
+        if (!tbody) return;
+        const idx = window.rwNextIdx(tbody);
+        const opts = ['OK', 'Damage', 'Crack', 'Missing', 'Burnt', 'Tight', 'Jam', 'Noise', 'Brittle', 'Rusted', 'NA']
+            .map(o => `<option value="${o}">${o}</option>`).join('');
+        const tr = document.createElement('tr');
+        tr.className = 'rw-custom-row';
+        tr.innerHTML = `
+            <td>
+                <div class="rw-custom-cell">
+                    <button type="button" class="rw-del-btn" onclick="rwRemoveRow(this)" title="Remove row">&times;</button>
+                    <input type="text" name="repair_report[visual_inspection][custom][${idx}][label]" placeholder="Custom item..." oninput="rwSyncCustomFqLabel(this)">
+                </div>
+            </td>
+            <td>
+                <select name="repair_report[visual_inspection][custom][${idx}][condition]">
+                    <option value="">Select</option>
+                    ${opts}
+                </select>
+            </td>
+            <td><input type="text" name="repair_report[visual_inspection][custom][${idx}][observation]"></td>
+            <td class="rw-fq-td">
+                <input type="checkbox" class="rw-fq-chk" data-fq-section="Visual" data-fq-label="Custom Visual Item"
+                    name="repair_report[visual_inspection][custom][${idx}][for_quotation]" value="1" onchange="rwUpdateQuotationCount()">
+            </td>`;
+        tbody.appendChild(tr);
+        tr.querySelector('input[type="text"]')?.focus();
+    };
+
+    window.rwAddElectricalRow = function() {
+        const wrap = document.getElementById('rw-et-custom-wrap');
+        const tbody = document.getElementById('rw-et-custom-tbody');
+        if (!tbody) return;
+        if (wrap) wrap.style.display = '';
+        const idx = window.rwNextIdx(tbody);
+        const radios = ['Pass', 'Fail', 'N/A']
+            .map(o => `<label><input type="radio" name="repair_report[electrical_tests][custom][${idx}][result]" value="${o}"> ${o}</label>`)
+            .join('');
+        const tr = document.createElement('tr');
+        tr.className = 'rw-custom-row';
+        tr.innerHTML = `
+            <td>
+                <div class="rw-custom-cell">
+                    <button type="button" class="rw-del-btn" onclick="rwRemoveElectricalRow(this)" title="Remove row">&times;</button>
+                    <input type="text" name="repair_report[electrical_tests][custom][${idx}][test_name]" placeholder="Test name..." style="text-align:left;">
+                </div>
+            </td>
+            <td><input type="text" name="repair_report[electrical_tests][custom][${idx}][instrument]" placeholder="Instrument / V" style="text-align:left;"></td>
+            <td><input type="text" name="repair_report[electrical_tests][custom][${idx}][readings]" placeholder="U / V / W or value"></td>
+            <td><input type="text" name="repair_report[electrical_tests][custom][${idx}][limit]" placeholder="Limit"></td>
+            <td><div class="rw-et-res">${radios}</div></td>
+            <td><input type="text" name="repair_report[electrical_tests][custom][${idx}][remarks]" style="text-align:left;"></td>`;
+        tbody.appendChild(tr);
+        tr.querySelector('input[type="text"]')?.focus();
+    };
+
+    window.rwAddCoreTestRow = function() {
+        const list = document.getElementById('rw-core-custom-list');
+        if (!list) return;
+        const idx = window.rwNextIdx(list);
+        const div = document.createElement('div');
+        div.className = 'rw-custom-core-row rw-custom-row';
+        div.innerHTML = `
+            <input type="text" class="rw-input" name="repair_report[core_test][custom][${idx}][test_name]" placeholder="Test / Location">
+            <input type="text" class="rw-input" name="repair_report[core_test][custom][${idx}][reading_a]" placeholder="Reading (A)">
+            <select name="repair_report[core_test][custom][${idx}][result]" class="rw-select">
+                <option value="">Result</option>
+                <option value="Pass">Pass</option>
+                <option value="Fail">Fail</option>
+                <option value="NA">NA</option>
+            </select>
+            <input type="text" class="rw-input" name="repair_report[core_test][custom][${idx}][remarks]" placeholder="Remarks">
+            <button type="button" class="rw-del-btn" onclick="rwRemoveRow(this)" title="Remove row">&times;</button>`;
+        list.appendChild(div);
+        div.querySelector('input[type="text"]')?.focus();
+    };
+
+    window.rwAddDismantlingRow = function() {
+        const tbody = document.getElementById('rw-dismantling-tbody');
+        if (!tbody) return;
+        const idx = window.rwNextIdx(tbody);
+        const opts = ['OK', 'Blast', 'Burnt', 'Damage', 'Needs Overhauling', 'Rubbed', 'Jam', 'Noise', 'Crack', 'Worn', 'Scored', 'Bent', 'Hot Spot', 'NA']
+            .map(o => `<option value="${o}">${o}</option>`).join('');
+        const tr = document.createElement('tr');
+        tr.className = 'rw-custom-row';
+        tr.innerHTML = `
+            <td>
+                <div class="rw-custom-cell">
+                    <button type="button" class="rw-del-btn" onclick="rwRemoveRow(this)" title="Remove row">&times;</button>
+                    <input type="text" name="repair_report[dismantling_mechanical][custom][${idx}][label]" placeholder="Custom item..." oninput="rwSyncCustomFqLabel(this)">
+                </div>
+            </td>
+            <td>
+                <select name="repair_report[dismantling_mechanical][custom][${idx}][condition]">
+                    <option value="">Select</option>
+                    ${opts}
+                </select>
+            </td>
+            <td><input type="text" name="repair_report[dismantling_mechanical][custom][${idx}][observation]"></td>
+            <td class="rw-fq-td">
+                <input type="checkbox" class="rw-fq-chk" data-fq-section="Dismantling" data-fq-label="Custom Dismantling Item"
+                    name="repair_report[dismantling_mechanical][custom][${idx}][for_quotation]" value="1" onchange="rwUpdateQuotationCount()">
+            </td>`;
+        tbody.appendChild(tr);
+        tr.querySelector('input[type="text"]')?.focus();
+    };
+
+    window.rwAddMeasurementRow = function() {
+        const tbody = document.getElementById('rw-measurement-tbody');
+        if (!tbody) return;
+        const idx = window.rwNextIdx(tbody);
+        const tr = document.createElement('tr');
+        tr.className = 'rw-custom-row';
+        tr.innerHTML = `
+            <td>
+                <div class="rw-custom-cell">
+                    <button type="button" class="rw-del-btn" onclick="rwRemoveRow(this)" title="Remove row">&times;</button>
+                    <input type="text" name="repair_report[mechanical_measurements][custom][${idx}][label]" placeholder="Custom parameter...">
+                </div>
+            </td>
+            <td><input type="text" name="repair_report[mechanical_measurements][custom][${idx}][de]"></td>
+            <td><input type="text" name="repair_report[mechanical_measurements][custom][${idx}][nde]"></td>
+            <td><input type="text" name="repair_report[mechanical_measurements][custom][${idx}][limit]"></td>`;
+        tbody.appendChild(tr);
+        tr.querySelector('input[type="text"]')?.focus();
+    };
+
+    window.rwAddShaftScopeRow = function() {
+        const tbody = document.getElementById('rw-shaft-tbody');
+        if (!tbody) return;
+        const idx = window.rwNextIdx(tbody);
+        const othersRow = document.getElementById('rw-shaft-others-row');
+        const tr = document.createElement('tr');
+        tr.className = 'rw-custom-row';
+        tr.innerHTML = `
+            <td>
+                <div class="rw-custom-cell">
+                    <button type="button" class="rw-del-btn" onclick="rwRemoveRow(this)" title="Remove row">&times;</button>
+                    <input type="checkbox" name="repair_report[shaft_repair_scope][custom][${idx}][checked]" value="1" checked>
+                    <input type="text" name="repair_report[shaft_repair_scope][custom][${idx}][label]" placeholder="Custom repair scope..." oninput="rwSyncCustomFqLabel(this)" style="height: 24px;">
+                </div>
+            </td>
+            <td class="rw-fq-td">
+                <input type="checkbox" class="rw-fq-chk" data-fq-section="Shaft/Machining" data-fq-label="Custom Shaft Repair"
+                    name="repair_report[shaft_repair_scope][custom][${idx}][for_quotation]" value="1" onchange="rwUpdateQuotationCount()">
+            </td>`;
+        if (othersRow) {
+            tbody.insertBefore(tr, othersRow);
+        } else {
+            tbody.appendChild(tr);
+        }
+        tr.querySelector('input[type="text"]')?.focus();
     };
 </script>

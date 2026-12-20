@@ -283,10 +283,45 @@ class JobCardController extends Controller
             $submittedReport = is_array($request->input('repair_report')) ? $request->input('repair_report') : [];
             $mergedReport = array_replace_recursive($existingReport, $submittedReport);
 
-            // Ensure unchecked checkbox arrays (job_scope, shaft_repair_scope.items) are cleared when form is submitted
+            // Ensure unchecked checkbox arrays (job_scope, shaft_repair_scope.items) and dynamic custom rows are synced when form is submitted
             if ($request->has('repair_report')) {
                 $mergedReport['motor_details']['job_scope'] = array_values((array) ($submittedReport['motor_details']['job_scope'] ?? []));
                 $mergedReport['shaft_repair_scope']['items'] = array_values((array) ($submittedReport['shaft_repair_scope']['items'] ?? []));
+
+                $filterCustomRows = static function (mixed $rows): array {
+                    if (!is_array($rows)) {
+                        return [];
+                    }
+
+                    return array_values(array_filter($rows, static function ($row) {
+                        if (!is_array($row)) {
+                            return false;
+                        }
+                        foreach ($row as $k => $v) {
+                            if ($k === 'checked' || $k === 'for_quotation') {
+                                continue;
+                            }
+                            if (trim((string) $v) !== '') {
+                                return true;
+                            }
+                        }
+
+                        return false;
+                    }));
+                };
+
+                foreach ([
+                    'visual_inspection',
+                    'electrical_tests',
+                    'core_test',
+                    'dismantling_mechanical',
+                    'mechanical_measurements',
+                    'shaft_repair_scope',
+                ] as $sectionKey) {
+                    $mergedReport[$sectionKey]['custom'] = $filterCustomRows(
+                        $submittedReport[$sectionKey]['custom'] ?? []
+                    );
+                }
             }
 
             if ($request->boolean('remove_balancing_report_image')) {
@@ -322,8 +357,11 @@ class JobCardController extends Controller
             }
             if (!array_key_exists('mechanical_repair_required', $data)) {
                 $shaftItems = (array) ($mergedReport['shaft_repair_scope']['items'] ?? []);
+                $hasCustomShaft = collect($mergedReport['shaft_repair_scope']['custom'] ?? [])
+                    ->contains(fn ($r) => !empty($r['checked']) && trim((string) ($r['label'] ?? '')) !== '');
                 $data['mechanical_repair_required'] = !$isRejected && (
                     count($shaftItems) > 0
+                    || $hasCustomShaft
                     || trim((string) ($mergedReport['shaft_repair_scope']['others_text'] ?? '')) !== ''
                     || in_array('major_repair', $jobScopes, true)
                     || in_array('both', $jobScopes, true)
@@ -331,13 +369,15 @@ class JobCardController extends Controller
                 );
             }
             if (!array_key_exists('dismantling_required', $data)) {
-                $hasDismantling = collect($mergedReport['dismantling_mechanical'] ?? [])->contains(fn ($r) => !empty($r['condition']));
+                $hasDismantling = collect($mergedReport['dismantling_mechanical'] ?? [])->contains(fn ($r) => !empty($r['condition']))
+                    || collect($mergedReport['dismantling_mechanical']['custom'] ?? [])->contains(fn ($r) => !empty($r['condition']) || trim((string) ($r['label'] ?? '')) !== '');
                 if ($hasDismantling) {
                     $data['dismantling_required'] = true;
                 }
             }
             if (!array_key_exists('initial_inspection_done', $data)) {
-                $hasVisual = collect($mergedReport['visual_inspection'] ?? [])->contains(fn ($r) => !empty($r['condition']));
+                $hasVisual = collect($mergedReport['visual_inspection'] ?? [])->contains(fn ($r) => !empty($r['condition']))
+                    || collect($mergedReport['visual_inspection']['custom'] ?? [])->contains(fn ($r) => !empty($r['condition']) || trim((string) ($r['label'] ?? '')) !== '');
                 if ($hasVisual || !empty($approval['inspected_by'])) {
                     $data['initial_inspection_done'] = true;
                 }

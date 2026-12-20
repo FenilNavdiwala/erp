@@ -28,6 +28,15 @@ class AuthenticateJwtOrSession
                 }
             }
 
+            if (Auth::check()) {
+                $user = Auth::user();
+                if ($user && $user->is_active) {
+                    $request->setUserResolver(fn () => $user);
+
+                    return $next($request);
+                }
+            }
+
             return response()->json([
                 'status' => false,
                 'message' => 'Unauthenticated. Valid JWT token is required.',
@@ -36,6 +45,17 @@ class AuthenticateJwtOrSession
         }
 
         if (Auth::check()) {
+            $user = Auth::user();
+            if ($user && $user->is_active && $request->hasSession()) {
+                $sessionToken = $request->session()->get('api_token');
+                if (!is_string($sessionToken) || !JwtService::authenticate($sessionToken)) {
+                    $issued = JwtService::issue($user);
+                    $request->session()->put('api_token', $issued['token']);
+                    $request->session()->put('payload_key', $issued['payload_key']);
+                    $request->session()->put('api_jti', $issued['jti']);
+                }
+            }
+
             return $next($request);
         }
 
