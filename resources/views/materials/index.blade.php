@@ -3,6 +3,9 @@
 @section('title', 'Materials & Copper Master')
 
 @section('content')
+@php
+    $isSuperAdmin = auth()->user()?->isSuperAdmin() ?? false;
+@endphp
 <div class="page-header">
     <div>
         <h1 class="page-title">Materials & Copper Master</h1>
@@ -55,6 +58,9 @@
                     <th>SWG / Gauge</th>
                     <th>Current Stock</th>
                     <th>Reorder Level</th>
+                    @if($isSuperAdmin)
+                        <th>Rate (₹ / unit)</th>
+                    @endif
                     <th>Status</th>
                     <th style="text-align: right; width: 90px; white-space: nowrap;">Actions</th>
                 </tr>
@@ -80,6 +86,9 @@
                             </span>
                         </td>
                         <td class="mono">{{ number_format($material->reorder_level, 2) }} {{ $material->unit }}</td>
+                        @if($isSuperAdmin)
+                            <td class="mono">₹ {{ number_format((float) ($material->unit_rate ?? 0), 2) }}</td>
+                        @endif
                         <td>
                             <span class="badge-status {{ $material->is_active ? 'status-FINISHED' : 'status-CANCELLED' }}">
                                 {{ $material->is_active ? 'Active' : 'Inactive' }}
@@ -160,10 +169,12 @@
                         <label class="form-label" for="mat-reorder">Reorder Threshold</label>
                         <input type="number" step="0.01" id="mat-reorder" name="reorder_level" class="form-control-erp" placeholder="e.g., 25.00">
                     </div>
-                    <div class="form-group">
-                        <label class="form-label" for="mat-rate">Rate (₹ / unit)</label>
-                        <input type="number" step="0.01" id="mat-rate" name="unit_rate" class="form-control-erp" placeholder="e.g., 850.00">
-                    </div>
+                    @if($isSuperAdmin)
+                        <div class="form-group">
+                            <label class="form-label" for="mat-rate">Rate (₹ / unit)</label>
+                            <input type="number" step="0.01" id="mat-rate" name="unit_rate" class="form-control-erp" placeholder="e.g., 850.00">
+                        </div>
+                    @endif
                     <div class="form-group">
                         <label class="form-label" for="mat-min">Min Stock Level</label>
                         <input type="number" step="0.01" id="mat-min" name="min_stock_level" class="form-control-erp" placeholder="e.g., 10.00">
@@ -279,7 +290,8 @@
             document.getElementById('mat-swg').value = mat.swg_gauge || '';
             document.getElementById('mat-diameter').value = mat.diameter || '';
             document.getElementById('mat-reorder').value = mat.reorder_level || '';
-            document.getElementById('mat-rate').value = mat.unit_rate || '';
+            const rateInput = document.getElementById('mat-rate');
+            if (rateInput) rateInput.value = mat.unit_rate || '';
             document.getElementById('mat-min').value = mat.min_stock_level || '';
             document.getElementById('mat-desc').value = mat.description || '';
             handleCategoryChange();
@@ -300,10 +312,13 @@
             swg_gauge: document.getElementById('mat-swg').value || null,
             diameter: document.getElementById('mat-diameter').value || null,
             reorder_level: document.getElementById('mat-reorder').value || 0,
-            unit_rate: document.getElementById('mat-rate').value || 0,
             min_stock_level: document.getElementById('mat-min').value || 0,
             description: document.getElementById('mat-desc').value || null,
         };
+        const rateInput = document.getElementById('mat-rate');
+        if (rateInput) {
+            payload.unit_rate = rateInput.value || 0;
+        }
 
         const btn = document.getElementById('save-material-btn');
         btn.disabled = true;

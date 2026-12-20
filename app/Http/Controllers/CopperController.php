@@ -36,9 +36,13 @@ class CopperController extends Controller
             $query->where('is_active', false);
         }
 
+        $isSuperAdmin = Auth::user()?->isSuperAdmin() ?? false;
         $materials = $query->paginate(25);
-        $materials->getCollection()->transform(function ($material) {
+        $materials->getCollection()->transform(function ($material) use ($isSuperAdmin) {
             $material->current_stock = $material->total_stock;
+            if (!$isSuperAdmin) {
+                $material->makeHidden('unit_rate');
+            }
             return $material;
         });
 
@@ -75,7 +79,7 @@ class CopperController extends Controller
             'min_stock_level' => $data['min_stock_level'] ?? 0,
             'max_stock_level' => $data['max_stock_level'] ?? null,
             'reorder_level' => $data['reorder_level'] ?? 0,
-            'unit_rate' => $data['unit_rate'] ?? 0,
+            'unit_rate' => Auth::user()?->isSuperAdmin() ? ($data['unit_rate'] ?? 0) : 0,
             'description' => $data['description'] ?? null,
             'is_active' => $request->boolean('is_active', true),
             'created_by' => Auth::id(),
@@ -123,7 +127,7 @@ class CopperController extends Controller
             'min_stock_level' => $data['min_stock_level'] ?? $material->min_stock_level,
             'max_stock_level' => $data['max_stock_level'] ?? $material->max_stock_level,
             'reorder_level' => $data['reorder_level'] ?? $material->reorder_level,
-            'unit_rate' => $data['unit_rate'] ?? $material->unit_rate,
+            'unit_rate' => Auth::user()?->isSuperAdmin() ? ($data['unit_rate'] ?? $material->unit_rate) : $material->unit_rate,
             'description' => $data['description'] ?? $material->description,
             'is_active' => $request->boolean('is_active', $material->is_active),
         ]);

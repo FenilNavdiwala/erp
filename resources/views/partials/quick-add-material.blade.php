@@ -144,9 +144,11 @@
                         const option = document.createElement('option');
                         option.value = material.id;
                         option.textContent = label;
+                        option.dataset.unit = material.unit || '';
                         select.appendChild(option);
                         if (!selected && !select.value) {
                             select.value = String(material.id);
+                            select.dispatchEvent(new Event('change', { bubbles: true }));
                             selected = true;
                         }
                     });
@@ -156,8 +158,10 @@
                         const option = document.createElement('option');
                         option.value = material.id;
                         option.textContent = label;
+                        option.dataset.unit = material.unit || '';
                         select.appendChild(option);
                         select.value = String(material.id);
+                        select.dispatchEvent(new Event('change', { bubbles: true }));
                     }
                 }
                 closeModal(modalId);

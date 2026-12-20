@@ -268,6 +268,21 @@ class InventoryOperationsTest extends TestCase
         $response->assertSee('/api/locations', false);
         $response->assertSee('openQuickMaterialModal(', false);
         $response->assertSee('/api/materials', false);
+        $response->assertSee('Stock Unit', false);
+        $response->assertSee('id="material_stock_unit"', false);
+        $response->assertSee('updateInwardStockUnit()', false);
+
+        $material = Material::create([
+            'name' => 'Enamelled Copper Wire',
+            'category_id' => $this->materialCategoryId('copper'),
+            'unit' => 'kg',
+            'swg_gauge' => '21',
+        ]);
+
+        $page = $this->get('/materials/inward');
+        $page->assertOk();
+        $page->assertSee('data-unit="kg"', false);
+        $page->assertSee($material->name, false);
     }
 
     public function test_stock_adjustments_page_can_add_a_reason(): void

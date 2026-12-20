@@ -3,6 +3,9 @@
 @section('title', 'Copper Master')
 
 @section('content')
+@php
+    $isSuperAdmin = auth()->user()?->isSuperAdmin() ?? false;
+@endphp
 <div class="page-header">
     <div>
         <h1 class="page-title">Copper Master (SWG / Gauge)</h1>
@@ -43,6 +46,9 @@
                     <th>Unit</th>
                     <th>Current Stock</th>
                     <th>Reorder</th>
+                    @if($isSuperAdmin)
+                        <th>Rate (₹ / kg)</th>
+                    @endif
                     <th>Status</th>
                     <th style="text-align:right;">Actions</th>
                 </tr>
@@ -59,6 +65,9 @@
                             {{ number_format($material->current_stock, 3) }} {{ $material->unit }}
                         </td>
                         <td class="mono">{{ number_format($material->reorder_level, 2) }}</td>
+                        @if($isSuperAdmin)
+                            <td class="mono">₹ {{ number_format((float) ($material->unit_rate ?? 0), 2) }}</td>
+                        @endif
                         <td>
                             <span class="badge-status {{ $material->is_active ? 'status-FINISHED' : 'status-CANCELLED' }}">
                                 {{ $material->is_active ? 'Active' : 'Inactive' }}
@@ -74,7 +83,7 @@
                         </td>
                     </tr>
                 @empty
-                    <tr><td colspan="9" style="text-align:center; padding:24px; color:var(--text-muted);">No copper SWG masters yet.</td></tr>
+                    <tr><td colspan="{{ $isSuperAdmin ? 10 : 9 }}" style="text-align:center; padding:24px; color:var(--text-muted);">No copper SWG masters yet.</td></tr>
                 @endforelse
             </tbody>
         </table>
@@ -110,10 +119,12 @@
                         <label class="form-label" for="cu-reorder">Reorder Level (kg)</label>
                         <input type="number" step="0.01" id="cu-reorder" class="form-control-erp" value="25">
                     </div>
-                    <div class="form-group">
-                        <label class="form-label" for="cu-rate">Rate (₹ / kg)</label>
-                        <input type="number" step="0.01" id="cu-rate" class="form-control-erp" value="0">
-                    </div>
+                    @if($isSuperAdmin)
+                        <div class="form-group">
+                            <label class="form-label" for="cu-rate">Rate (₹ / kg)</label>
+                            <input type="number" step="0.01" id="cu-rate" class="form-control-erp" value="0">
+                        </div>
+                    @endif
                     <div class="form-group">
                         <label class="form-label" for="cu-min">Min Stock (kg)</label>
                         <input type="number" step="0.01" id="cu-min" class="form-control-erp" value="10">
@@ -149,7 +160,8 @@ function editCopper(mat) {
     document.getElementById('cu-swg').value = mat.swg_gauge || '';
     document.getElementById('cu-diameter').value = mat.diameter || '';
     document.getElementById('cu-reorder').value = mat.reorder_level || '';
-    document.getElementById('cu-rate').value = mat.unit_rate || '';
+    const rateInput = document.getElementById('cu-rate');
+    if (rateInput) rateInput.value = mat.unit_rate || '';
     document.getElementById('cu-min').value = mat.min_stock_level || '';
     document.getElementById('cu-desc').value = mat.description || '';
     openModal('copper-modal');
@@ -166,10 +178,13 @@ async function saveCopper(e) {
         diameter: document.getElementById('cu-diameter').value || null,
         unit: 'kg',
         reorder_level: document.getElementById('cu-reorder').value || 0,
-        unit_rate: document.getElementById('cu-rate').value || 0,
         min_stock_level: document.getElementById('cu-min').value || 0,
         description: document.getElementById('cu-desc').value || null,
     };
+    const rateInput = document.getElementById('cu-rate');
+    if (rateInput) {
+        payload.unit_rate = rateInput.value || 0;
+    }
     const btn = document.getElementById('save-copper-btn');
     btn.disabled = true;
     try {

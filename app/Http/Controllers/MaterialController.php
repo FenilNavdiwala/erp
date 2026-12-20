@@ -45,9 +45,14 @@ class MaterialController extends Controller
 
         $materials = $query->paginate(25);
 
+        $isSuperAdmin = Auth::user()?->isSuperAdmin() ?? false;
+
         // Append current total stock for each material
-        $materials->getCollection()->transform(function ($material) {
+        $materials->getCollection()->transform(function ($material) use ($isSuperAdmin) {
             $material->current_stock = $material->total_stock;
+            if (!$isSuperAdmin) {
+                $material->makeHidden('unit_rate');
+            }
             return $material;
         });
 
@@ -74,6 +79,10 @@ class MaterialController extends Controller
             'description' => ['nullable', 'string'],
             'is_active' => ['boolean'],
         ]);
+
+        if (!Auth::user()?->isSuperAdmin()) {
+            unset($data['unit_rate']);
+        }
 
         $latestId = Material::max('id') ?? 0;
         $data['code'] = 'MAT-' . str_pad($latestId + 1, 4, '0', STR_PAD_LEFT);
@@ -113,6 +122,10 @@ class MaterialController extends Controller
             'description' => ['nullable', 'string'],
             'is_active' => ['boolean'],
         ]);
+
+        if (!Auth::user()?->isSuperAdmin()) {
+            unset($data['unit_rate']);
+        }
 
         $oldValues = $material->toArray();
         $material->update($data);

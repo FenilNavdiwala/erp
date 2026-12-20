@@ -23,24 +23,30 @@
         <form action="{{ route('materials.inward.store') }}" method="POST" onsubmit="const btn=this.querySelector('[type=submit]'); if(!btn || btn.dataset.submitting==='1'){return false;} btn.dataset.submitting='1'; setTimeout(() => { btn.disabled = true; }, 0);">
             @csrf
 
-            <div class="form-group">
-                <label class="form-label required" for="material_id">Material Item</label>
-                <div style="display: flex; gap: 0; align-items: stretch; width: 100%;">
-                    <div style="flex: 1; min-width: 0;">
-                        <select name="material_id" id="material_id" class="form-control-erp" required>
-                            <option value="">Select Material...</option>
-                            @foreach($materials as $m)
-                                <option value="{{ $m->id }}">
-                                    {{ $m->name }} ({{ $m->unit }}) {{ $m->swg_gauge ? "• SWG {$m->swg_gauge}" : '' }}
-                                </option>
-                            @endforeach
-                        </select>
+            <div style="display: grid; grid-template-columns: minmax(0, 1fr) 160px; gap: 14px;">
+                <div class="form-group">
+                    <label class="form-label required" for="material_id">Material Item</label>
+                    <div style="display: flex; gap: 0; align-items: stretch; width: 100%;">
+                        <div style="flex: 1; min-width: 0;">
+                            <select name="material_id" id="material_id" class="form-control-erp" required onchange="updateInwardStockUnit()">
+                                <option value="">Select Material...</option>
+                                @foreach($materials as $m)
+                                    <option value="{{ $m->id }}" data-unit="{{ $m->unit }}">
+                                        {{ $m->name }} ({{ $m->unit }}) {{ $m->swg_gauge ? "• SWG {$m->swg_gauge}" : '' }}
+                                    </option>
+                                @endforeach
+                            </select>
+                        </div>
+                        @if(auth()->user()->hasPermission('materials.add'))
+                        <button type="button" class="btn-erp btn-erp-primary" onclick="openQuickMaterialModal('quick-material-modal')" title="Add Material" style="width: 44px; min-width: 44px; height: 44px; padding: 0;">
+                            <i class="fa-solid fa-plus"></i>
+                        </button>
+                        @endif
                     </div>
-                    @if(auth()->user()->hasPermission('materials.add'))
-                    <button type="button" class="btn-erp btn-erp-primary" onclick="openQuickMaterialModal('quick-material-modal')" title="Add Material" style="width: 44px; min-width: 44px; height: 44px; padding: 0;">
-                        <i class="fa-solid fa-plus"></i>
-                    </button>
-                    @endif
+                </div>
+                <div class="form-group">
+                    <label class="form-label" for="material_stock_unit">Stock Unit</label>
+                    <input type="text" id="material_stock_unit" class="form-control-erp" value="" readonly tabindex="-1" aria-readonly="true" placeholder="—" style="background: #f3f4f6; color: #374151; cursor: default;">
                 </div>
             </div>
 
@@ -65,11 +71,11 @@
 
             <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 14px;">
                 <div class="form-group">
-                    <label class="form-label required" for="quantity">Inward Quantity / Weight</label>
+                    <label class="form-label required" for="quantity">Inward Quantity / Weight<span id="quantity-unit-label"></span></label>
                     <input type="number" step="0.001" name="quantity" id="quantity" class="form-control-erp" required placeholder="e.g., 20.450">
                 </div>
                 <div class="form-group">
-                    <label class="form-label" for="unit_rate">Purchase rate (₹ / unit)</label>
+                    <label class="form-label" for="unit_rate">Purchase rate (₹ / <span id="unit-rate-unit-label">unit</span>)</label>
                     <input type="number" step="0.01" min="0" name="unit_rate" id="unit_rate" class="form-control-erp" placeholder="Used for job costing">
                 </div>
             </div>
@@ -404,6 +410,44 @@
 @endif
 
 @push('scripts')
+<script>
+    const INWARD_UNIT_LABELS = {
+        kg: 'kg (Kilogram)',
+        pcs: 'pcs (Pieces)',
+        ltr: 'ltr (Litre)',
+        mtr: 'mtr (Metre)'
+    };
+
+    function updateInwardStockUnit() {
+        const select = document.getElementById('material_id');
+        const unitField = document.getElementById('material_stock_unit');
+        const qtyUnitLabel = document.getElementById('quantity-unit-label');
+        const rateUnitLabel = document.getElementById('unit-rate-unit-label');
+        if (!select || !unitField) return;
+
+        const option = select.options[select.selectedIndex];
+        const unit = option && option.value ? (option.getAttribute('data-unit') || '') : '';
+        const label = unit ? (INWARD_UNIT_LABELS[unit] || unit) : '';
+
+        unitField.value = label;
+        if (qtyUnitLabel) qtyUnitLabel.textContent = unit ? ` (${unit})` : '';
+        if (rateUnitLabel) rateUnitLabel.textContent = unit || 'unit';
+    }
+
+    document.addEventListener('DOMContentLoaded', function () {
+        updateInwardStockUnit();
+        const form = document.getElementById('material_id')?.form;
+        if (form) {
+            form.addEventListener('reset', function () {
+                setTimeout(function () {
+                    const select = document.getElementById('material_id');
+                    if (select) select.dispatchEvent(new Event('change', { bubbles: true }));
+                    updateInwardStockUnit();
+                }, 0);
+            });
+        }
+    });
+</script>
 <div id="lot-tag-render-sandbox" style="display: none;">
     <svg id="lot-temp-barcode"></svg>
     <div id="lot-temp-qr"></div>
