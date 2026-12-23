@@ -8,6 +8,7 @@ use App\Models\Reason;
 use App\Models\StockReconciliation;
 use App\Models\StockReconciliationItem;
 use App\Models\StockTransaction;
+use App\Models\User;
 use App\Services\AuditService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -143,7 +144,7 @@ class ReconciliationController extends Controller
      */
     public function approve(Request $request, StockReconciliation $reconciliation): JsonResponse|RedirectResponse
     {
-        $user = Auth::user();
+        $user = $this->currentUser();
         if (!$user || (!$user->isSuperAdmin() && !$user->hasPermission('stock_reconciliation.approve'))) {
             if ($request->wantsJson()) {
                 return response()->json(['message' => 'Only a Supervisor or Administrator can approve stock reconciliation.'], 403);
@@ -222,5 +223,12 @@ class ReconciliationController extends Controller
             return redirect()->route('stock-reconciliation.show', $reconciliation->id)
                 ->with('success', 'Reconciliation approved. Material stock adjustments have been applied and audited.');
         });
+    }
+
+    private function currentUser(): ?User
+    {
+        $user = Auth::user();
+
+        return $user instanceof User ? $user : null;
     }
 }

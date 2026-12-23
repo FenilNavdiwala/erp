@@ -10,6 +10,7 @@ use App\Models\Motor;
 use App\Models\Reason;
 use App\Models\StockTransaction;
 use App\Models\Supplier;
+use App\Models\User;
 use App\Services\AuditService;
 use App\Services\CodeGenerator;
 use App\Support\OrganizationContext;
@@ -26,7 +27,7 @@ class MaterialInventoryController extends Controller
 {
     public function index(): View
     {
-        $user = Auth::user();
+        $user = $this->currentUser();
 
         return view('inventory.hub', [
             'canManageCategories' => $user?->isSuperAdmin() || $user?->hasPermission('categories.manage') || $user?->hasPermission('categories.add'),
@@ -101,7 +102,7 @@ class MaterialInventoryController extends Controller
             ],
             'categories' => $categories,
             'low_stock' => $lowStock,
-            'can_see_rates' => Auth::user()?->isSuperAdmin() ?? false,
+            'can_see_rates' => $this->currentUser()?->isSuperAdmin() ?? false,
         ]);
     }
 
@@ -139,7 +140,10 @@ class MaterialInventoryController extends Controller
             $query->where('is_active', true);
         }
 
-        $rows = $query->orderBy('name')->get()->map(fn (Material $material) => $this->stockRow($material, true));
+        $rows = $query->orderBy('name')->get()->map(function ($material) {
+            /** @var Material $material */
+            return $this->stockRow($material, true);
+        });
 
         if ($request->filled('stock_status')) {
             $rows = $rows->where('stock_status', strtoupper($request->stock_status))->values();
@@ -147,12 +151,13 @@ class MaterialInventoryController extends Controller
 
         return response()->json([
             'rows' => $rows->values(),
-            'can_see_rates' => Auth::user()?->isSuperAdmin() ?? false,
+            'can_see_rates' => $this->currentUser()?->isSuperAdmin() ?? false,
         ]);
     }
 
     public function history(Request $request): JsonResponse
     {
+        /** @var Builder<StockTransaction> $query */
         $query = $this->scoped(StockTransaction::query())
             ->with([
                 'material' => fn ($q) => $this->applyOrg($q),
@@ -171,7 +176,8 @@ class MaterialInventoryController extends Controller
             $query->where('type', $request->type);
         }
 
-        $transactions = $query->limit(80)->get()->map(function (StockTransaction $txn) {
+        $transactions = $query->limit(80)->get()->map(function ($txn) {
+            /** @var StockTransaction $txn */
             return [
                 'id' => $txn->id,
                 'transaction_id' => $txn->transaction_id,
@@ -288,7 +294,7 @@ class MaterialInventoryController extends Controller
                 'transaction_date' => now(),
             ]);
 
-            if (! empty($data['unit_rate']) && Auth::user()?->isSuperAdmin()) {
+            if (! empty($data['unit_rate']) && $this->currentUser()?->isSuperAdmin()) {
                 $material = $this->scoped(Material::query())->find($lot->material_id);
                 if ($material) {
                     $material->unit_rate = $data['unit_rate'];
@@ -524,7 +530,7 @@ class MaterialInventoryController extends Controller
     public function exportExcel(Request $request): StreamedResponse
     {
         $rows = $this->exportRows($request);
-        $canSeeRates = Auth::user()?->isSuperAdmin() ?? false;
+        $canSeeRates = $this->currentUser()?->isSuperAdmin() ?? false;
         $filename = 'material-inventory-'.now()->format('Ymd-His').'.csv';
 
         return response()->streamDownload(function () use ($rows, $canSeeRates) {
@@ -566,7 +572,7 @@ class MaterialInventoryController extends Controller
         $pdf = Pdf::loadView('inventory.hub_pdf', [
             'rows' => $rows,
             'generatedAt' => now()->format('d M Y H:i'),
-            'canSeeRates' => Auth::user()?->isSuperAdmin() ?? false,
+            'canSeeRates' => $this->currentUser()?->isSuperAdmin() ?? false,
         ])->setPaper('a4', 'landscape');
 
         return $pdf->download('material-inventory-'.now()->format('Ymd-His').'.pdf');
@@ -591,7 +597,10 @@ class MaterialInventoryController extends Controller
             });
         }
 
-        return $query->orderBy('name')->get()->map(fn (Material $material) => $this->stockRow($material));
+        return $query->orderBy('name')->get()->map(function ($material) {
+            /** @var Material $material */
+            return $this->stockRow($material);
+        });
     }
 
     private function stockRow(Material $material, bool $withLots = false): array
@@ -642,8 +651,8 @@ class MaterialInventoryController extends Controller
             'issued_quantity' => round($netIssued, 3),
             'available_stock' => round($available, 3),
             'minimum_stock' => round($minimum, 3),
-            'unit_price' => Auth::user()?->isSuperAdmin() ? round($unitPrice, 2) : null,
-            'total_stock_value' => Auth::user()?->isSuperAdmin() ? round($available * $unitPrice, 2) : null,
+            'unit_price' => $this->currentUser()?->isSuperAdmin() ? round($unitPrice, 2) : null,
+            'total_stock_value' => $this->currentUser()?->isSuperAdmin() ? round($available * $unitPrice, 2) : null,
             'stock_status' => $status,
             'is_active' => (bool) $material->is_active,
         ];
@@ -662,11 +671,17 @@ class MaterialInventoryController extends Controller
         return $row;
     }
 
+    /**
+     * @return Builder<Material>
+     */
     private function materialQuery(): Builder
     {
         return $this->scoped(Material::query());
     }
 
+    /**
+     * @return Builder<Material>
+     */
     private function stockMaterials(bool $withLocation = false): Builder
     {
         return $this->materialQuery()->with([
@@ -681,6 +696,12 @@ class MaterialInventoryController extends Controller
         ]);
     }
 
+    /**
+     * @template TModel of \Illuminate\Database\Eloquent\Model
+     *
+     * @param  Builder<TModel>  $query
+     * @return Builder<TModel>
+     */
     private function scoped(Builder $query): Builder
     {
         $this->applyOrg($query);
@@ -723,7 +744,7 @@ class MaterialInventoryController extends Controller
 
     private function authorizePermission(string $permission): void
     {
-        $user = Auth::user();
+        $user = $this->currentUser();
         if (! $user || (! $user->isSuperAdmin() && ! $user->hasPermission($permission))) {
             abort(403, 'You do not have permission for this inventory action.');
         }
@@ -731,7 +752,7 @@ class MaterialInventoryController extends Controller
 
     private function authorizeAny(array $permissions): void
     {
-        $user = Auth::user();
+        $user = $this->currentUser();
         if (! $user) {
             abort(403, 'You do not have permission for this inventory action.');
         }
@@ -744,5 +765,12 @@ class MaterialInventoryController extends Controller
             }
         }
         abort(403, 'You do not have permission for this inventory action.');
+    }
+
+    private function currentUser(): ?User
+    {
+        $user = Auth::user();
+
+        return $user instanceof User ? $user : null;
     }
 }

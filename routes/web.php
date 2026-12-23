@@ -264,6 +264,7 @@ Route::middleware(['auth', 'prevent.back'])->group(function () {
         Route::post('/quotations/{quotation}/status', [QuotationController::class, 'updateStatus'])->name('quotations.status');
         Route::get('/quotations', [QuotationController::class, 'index'])->name('quotations.index');
         Route::get('/quotations/{quotation}/print', [QuotationController::class, 'print'])->name('quotations.print');
+        Route::get('/quotations/{quotation}/pdf', [QuotationController::class, 'pdf'])->name('quotations.pdf');
         Route::get('/quotations/{quotation}', [QuotationController::class, 'show'])->name('quotations.show');
         Route::get('/vendor-work-prices', [VendorWorkPriceController::class, 'index'])->name('vendor-work-prices.index');
         Route::post('/vendor-work-prices', [VendorWorkPriceController::class, 'store'])->name('vendor-work-prices.store');

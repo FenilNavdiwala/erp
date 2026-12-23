@@ -8,6 +8,7 @@ use App\Models\JobCard;
 use App\Models\Material;
 use App\Models\MaterialLot;
 use App\Models\Motor;
+use App\Models\Quotation;
 use App\Models\StockTransaction;
 use App\Models\Supplier;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -107,7 +108,7 @@ class DashboardAndReportsTest extends TestCase
         $this->assertStringStartsWith('%PDF-', $firPdf->getContent());
         $this->assertStringContainsString('fir_JOB-PDF-1.pdf', (string) $firPdf->headers->get('content-disposition'));
 
-        foreach (['motor_stock', 'motor_consumption', 'rework_report', 'completed_not_dispatched'] as $type) {
+        foreach (['motor_stock', 'motor_consumption', 'rework_report', 'technician_work', 'completed_not_dispatched'] as $type) {
             $reportPdf = $this->get("/reports/pdf?type={$type}");
             $reportPdf->assertOk()
                 ->assertHeader('content-type', 'application/pdf');
@@ -117,13 +118,28 @@ class DashboardAndReportsTest extends TestCase
 
     public function test_quotation_and_vendor_prelist_routes_are_admin_only(): void
     {
+        $customer = Customer::create(['name' => 'Admin Only Customer']);
+        $quotation = Quotation::create([
+            'quotation_no' => 'QT-ADMIN-1',
+            'customer_id' => $customer->id,
+            'quotation_date' => now()->toDateString(),
+            'status' => 'draft',
+            'labour_amount' => 0,
+            'taxable_amount' => 0,
+            'gst_percent' => 18,
+            'gst_amount' => 0,
+            'total' => 0,
+        ]);
+
         $this->get('/quotations')->assertOk();
         $this->get('/vendor-work-prices')->assertOk();
+        $this->get("/quotations/{$quotation->id}/pdf")->assertOk();
 
         $this->signInAsRole('supervisor');
         $this->get('/quotations')->assertForbidden();
         $this->get('/vendor-work-prices')->assertForbidden();
         $this->get('/quotations/create')->assertForbidden();
+        $this->get("/quotations/{$quotation->id}/pdf")->assertForbidden();
     }
 
     public function test_admin_can_add_a_vendor_specific_work_prelist_item(): void

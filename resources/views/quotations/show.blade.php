@@ -59,7 +59,8 @@
         @if($jc)
             <a class="btn-erp btn-erp-secondary" href="{{ route('job-cards.show', $jc) }}">Back to Job Card ({{ $jc->job_id }})</a>
         @endif
-        <a class="btn-erp btn-erp-secondary" target="_blank" href="{{ route('quotations.print', $quotation) }}"><i class="fa-solid fa-print"></i> Print / PDF</a>
+        <a class="btn-erp btn-erp-secondary" href="{{ route('quotations.pdf', $quotation) }}"><i class="fa-solid fa-file-pdf"></i> Download PDF</a>
+        <a class="btn-erp btn-erp-secondary" target="_blank" href="{{ route('quotations.print', $quotation) }}"><i class="fa-solid fa-print"></i> Print</a>
         <a class="btn-erp btn-erp-secondary" href="{{ route('quotations.index') }}">All Quotations</a>
     </div>
 </div>

@@ -183,14 +183,15 @@
             <tbody>
                 @forelse(($data['rework_motors'] ?? []) as $rw)
                     <tr>
-                        <td>{{ $rw->moved_at?->format('d/m/Y H:i') ?? $rw->created_at?->format('d/m/Y H:i') }}</td>
-                        <td class="mono">{{ $rw->motor?->motor_id ?? '—' }}</td>
-                        <td>{{ $rw->motor?->customer?->name ?? '—' }}</td>
-                        <td>Motor Movement</td>
-                        <td>{{ $rw->from_status }} → {{ $rw->to_status }}</td>
-                        <td>{{ $rw->reason?->name ?? $rw->remarks ?? '—' }}</td>
+                        <td>{{ $rw->updated_at?->format('d/m/Y H:i') ?? $rw->created_at?->format('d/m/Y H:i') }}</td>
+                        <td class="mono">{{ $rw->motor_id ?? '—' }}</td>
+                        <td>{{ $rw->customer?->name ?? '—' }}</td>
+                        <td>Rework Motor</td>
+                        <td>{{ $rw->status }}</td>
+                        <td>{{ $rw->jobCard?->job_id ?? $rw->complaint ?? '—' }}</td>
                     </tr>
-                @endforeach
+                @empty
+                @endforelse
                 @foreach(($data['test_failures'] ?? []) as $failure)
                     <tr>
                         <td>{{ $failure->tested_at?->format('d/m/Y H:i') ?? $failure->created_at?->format('d/m/Y H:i') }}</td>

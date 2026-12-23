@@ -89,6 +89,10 @@ class JobCardController extends Controller
     public function mine(Request $request): View
     {
         $user = Auth::user();
+        if (!$user instanceof User) {
+            abort(403);
+        }
+
         $query = JobCard::with(['motor.customer', 'motor.jobType', 'assignedTechnician', 'dismantlingTechnician'])
             ->whereNotIn('status', ['closed', 'cancelled'])
             ->orderByDesc('id');
@@ -129,7 +133,7 @@ class JobCardController extends Controller
             'dispatch.dispatcher',
         ]);
 
-        $processes = Process::where('is_active', true)->orderBy('sequence_order')->get();
+        $processes = Process::withoutGlobalScope('organization')->where('is_active', true)->orderBy('sequence_order')->get();
         $technicians = User::where('is_active', true)->orderBy('name')->get();
         $customers = Customer::where('is_active', true)->orderBy('name')->get(['id', 'name', 'code']);
         $reasons = Reason::where('is_active', true)->orderBy('description')->get();
@@ -141,8 +145,10 @@ class JobCardController extends Controller
             RewindingAccessService::lock(request(), $jobCard);
             $isRewindingUnlocked = false;
         }
-        $canChangeRewindingPassword = RewindingAccessService::canChangePassword(Auth::user());
-        $canManageQuotations = Auth::user()?->hasRole('admin') || Auth::user()?->isSuperAdmin();
+        $authUser = Auth::user();
+        $canChangeRewindingPassword = RewindingAccessService::canChangePassword($authUser instanceof User ? $authUser : null);
+        $canManageQuotations = $authUser instanceof User
+            && ($authUser->hasRole('admin') || $authUser->isSuperAdmin());
         $vendors = $canManageQuotations
             ? Supplier::where('is_active', true)->orderBy('name')->get(['id', 'name'])
             : collect();
@@ -207,6 +213,7 @@ class JobCardController extends Controller
 
     public function pdf(JobCard $jobCard): Response
     {
+        RepairWorkDetailsConfig::syncProcessActivities($jobCard);
         $jobCard->load([
             'motor.customer',
             'processActivities.process',
@@ -370,24 +377,38 @@ class JobCardController extends Controller
                 $data['inspection_remarks'] = $mergedReport['core_test']['inspection_remark'];
             }
             if (!array_key_exists('rewinding_required', $data)) {
-                $data['rewinding_required'] = !$isRejected && (
-                    in_array('rewinding', $jobScopes, true)
+                $firMentionsRewinding = in_array('rewinding', $jobScopes, true)
                     || in_array('both', $jobScopes, true)
-                    || $recAction === 'rewind'
-                );
+                    || in_array('overhauling', $jobScopes, true)
+                    || in_array($recAction, ['rewind', 'overhaul'], true);
+                $firExcludesRewinding = $isRejected
+                    || ($jobScopes !== [] && !$firMentionsRewinding)
+                    || $recAction === 'repair';
+                if ($firMentionsRewinding && !$isRejected) {
+                    $data['rewinding_required'] = true;
+                } elseif ($firExcludesRewinding) {
+                    $data['rewinding_required'] = false;
+                }
             }
             if (!array_key_exists('mechanical_repair_required', $data)) {
                 $shaftItems = (array) ($mergedReport['shaft_repair_scope']['items'] ?? []);
                 $hasCustomShaft = collect($mergedReport['shaft_repair_scope']['custom'] ?? [])
                     ->contains(fn ($r) => !empty($r['checked']) && trim((string) ($r['label'] ?? '')) !== '');
-                $data['mechanical_repair_required'] = !$isRejected && (
-                    count($shaftItems) > 0
+                $firMentionsMechanical = count($shaftItems) > 0
                     || $hasCustomShaft
                     || trim((string) ($mergedReport['shaft_repair_scope']['others_text'] ?? '')) !== ''
                     || in_array('major_repair', $jobScopes, true)
                     || in_array('both', $jobScopes, true)
-                    || $recAction === 'repair'
-                );
+                    || in_array('overhauling', $jobScopes, true)
+                    || $recAction === 'repair';
+                $firExcludesMechanical = $isRejected
+                    || ($jobScopes !== [] && !$firMentionsMechanical)
+                    || $recAction === 'rewind';
+                if ($firMentionsMechanical && !$isRejected) {
+                    $data['mechanical_repair_required'] = true;
+                } elseif ($firExcludesMechanical) {
+                    $data['mechanical_repair_required'] = false;
+                }
             }
             if (!array_key_exists('dismantling_required', $data)) {
                 $hasDismantling = collect($mergedReport['dismantling_mechanical'] ?? [])->contains(fn ($r) => !empty($r['condition']))

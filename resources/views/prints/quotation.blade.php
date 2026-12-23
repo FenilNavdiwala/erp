@@ -57,7 +57,8 @@
 </head>
 <body>
     <div class="no-print">
-        <button class="btn btn-primary" onclick="window.print()">Print / Save as PDF</button>
+        <a class="btn btn-primary" href="{{ route('quotations.pdf', $quotation) }}">Download PDF</a>
+        <button class="btn" onclick="window.print()">Print</button>
         <button class="btn" onclick="window.close()">Close</button>
     </div>
 

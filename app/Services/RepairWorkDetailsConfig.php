@@ -123,7 +123,10 @@ class RepairWorkDetailsConfig
     public static function syncProcessActivities(JobCard $jobCard): array
     {
         $jobCard->loadMissing(['motor', 'testRecords']);
-        $processes = Process::where('is_active', true)->orderBy('sequence_order')->get();
+        $processes = Process::withoutGlobalScope('organization')
+            ->where('is_active', true)
+            ->orderBy('sequence_order')
+            ->get();
         if ($processes->isEmpty()) {
             return ['created' => 0, 'updated' => 0];
         }
@@ -138,13 +141,9 @@ class RepairWorkDetailsConfig
             || $motorStatus === 'CANCELLED'
             || $jobCard->status === 'cancelled';
 
-        $needsRewinding = !$isRejected && (
-            $jobCard->rewinding_required === true
-            || in_array('rewinding', $jobScopes, true)
-            || in_array('both', $jobScopes, true)
-            || $recommendedAction === 'rewind'
-            || $motorStatus === 'REWINDING'
-        );
+        $rewindingExcludedByFir = $isRejected
+            || $jobCard->rewinding_required === false
+            || ($jobScopes !== [] && count(array_intersect($jobScopes, ['rewinding', 'both', 'overhauling'])) === 0);
 
         $shaftScope = (array) ($report['shaft_repair_scope']['items'] ?? []);
         $shaftOther = trim((string) ($report['shaft_repair_scope']['others_text'] ?? ''));
@@ -196,7 +195,7 @@ class RepairWorkDetailsConfig
             || !empty($report['approval']['overall_disposition'])
             || ($visualDone && $dismantlingDone);
 
-        $jobQuotation = Quotation::where('job_card_id', $jobCard->id)->first();
+        $jobQuotation = Quotation::withoutGlobalScope('organization')->where('job_card_id', $jobCard->id)->first();
 
         $rewindingData = is_array($jobCard->rewinding_data) ? $jobCard->rewinding_data : [];
         $hasRewindingSpecs = filled($jobCard->winding_details)
@@ -220,7 +219,12 @@ class RepairWorkDetailsConfig
             'VPI / Varnishing & Baking',
         ];
 
-        $existing = ProcessActivity::where('job_card_id', $jobCard->id)->get()->keyBy('process_id');
+        $existing = ProcessActivity::withoutGlobalScope('organization')
+            ->where('job_card_id', $jobCard->id)
+            ->orderBy('id')
+            ->get()
+            ->sortBy(fn (ProcessActivity $activity) => (int) ($activity->organization_id === $jobCard->organization_id))
+            ->keyBy('process_id');
         $userId = Auth::id() ?? $jobCard->created_by;
         $now = now();
         $created = 0;
@@ -305,7 +309,7 @@ class RepairWorkDetailsConfig
                     $remarks = 'Skipped — motor rejected';
                 }
             } elseif (in_array($name, $rewindingStages, true)) {
-                if (!$needsRewinding) {
+                if ($rewindingExcludedByFir) {
                     $desiredStatus = 'skipped';
                     $remarks = $isRejected ? 'Skipped — motor rejected' : 'Skipped — rewinding not in job scope';
                 } elseif ($name === 'Pre Rewinding Process') {
@@ -409,21 +413,6 @@ class RepairWorkDetailsConfig
                 }
             }
 
-            if ($desiredStatus === 'skipped') {
-                if ($act && $act->status !== 'completed') {
-                    $wasAutoSkipped = str_starts_with((string) $act->remarks, 'Skipped —');
-                    if ($act->status !== 'pending' || $wasAutoSkipped) {
-                        $act->status = 'pending';
-                        if ($wasAutoSkipped) {
-                            $act->remarks = null;
-                        }
-                        $act->save();
-                        $updated++;
-                    }
-                }
-                continue;
-            }
-
             if (!$act) {
                 $act = ProcessActivity::create([
                     'job_card_id' => $jobCard->id,
@@ -440,10 +429,19 @@ class RepairWorkDetailsConfig
                 $existing->put($process->id, $act);
                 $created++;
             } else {
-                if ($act->status === 'completed' && $desiredStatus !== 'completed') {
+                if ($act->organization_id === null && $jobCard->organization_id) {
+                    $act->organization_id = $jobCard->organization_id;
+                }
+                if ($act->status === 'completed' && $desiredStatus !== 'completed' && $desiredStatus !== 'skipped') {
+                    $act->save();
                     continue;
                 }
-                if ($act->status !== $desiredStatus) {
+                $shouldResetAutoSkip = $act->status === 'skipped'
+                    && $desiredStatus === 'pending'
+                    && str_starts_with((string) $act->remarks, 'Skipped —');
+                $staleSkipRemark = $desiredStatus !== 'skipped'
+                    && str_starts_with((string) $act->remarks, 'Skipped —');
+                if ($act->status !== $desiredStatus || $shouldResetAutoSkip || $staleSkipRemark) {
                     $act->status = $desiredStatus;
                     if (in_array($desiredStatus, ['in_progress', 'completed'], true)) {
                         $act->started_at = $act->started_at ?? $now;
@@ -451,9 +449,18 @@ class RepairWorkDetailsConfig
                     if ($desiredStatus === 'completed') {
                         $act->completed_at = $act->completed_at ?? $now;
                     }
-                    if ($remarks !== null) {
+                    if ($desiredStatus === 'pending' && ($shouldResetAutoSkip || $staleSkipRemark)) {
+                        $act->remarks = $remarks;
+                        $act->started_at = null;
+                        $act->completed_at = null;
+                    } elseif ($staleSkipRemark) {
+                        $act->remarks = $remarks;
+                    } elseif ($remarks !== null) {
                         $act->remarks = $remarks;
                     }
+                    $act->save();
+                    $updated++;
+                } elseif ($act->isDirty()) {
                     $act->save();
                     $updated++;
                 }

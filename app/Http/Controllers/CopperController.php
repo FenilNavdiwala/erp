@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\Material;
 use App\Models\MaterialCategory;
+use App\Models\User;
 use App\Services\AuditService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -36,7 +37,7 @@ class CopperController extends Controller
             $query->where('is_active', false);
         }
 
-        $isSuperAdmin = Auth::user()?->isSuperAdmin() ?? false;
+        $isSuperAdmin = $this->currentUserIsSuperAdmin();
         $materials = $query->paginate(25);
         $materials->getCollection()->transform(function ($material) use ($isSuperAdmin) {
             $material->current_stock = $material->total_stock;
@@ -79,7 +80,7 @@ class CopperController extends Controller
             'min_stock_level' => $data['min_stock_level'] ?? 0,
             'max_stock_level' => $data['max_stock_level'] ?? null,
             'reorder_level' => $data['reorder_level'] ?? 0,
-            'unit_rate' => Auth::user()?->isSuperAdmin() ? ($data['unit_rate'] ?? 0) : 0,
+            'unit_rate' => $this->currentUserIsSuperAdmin() ? ($data['unit_rate'] ?? 0) : 0,
             'description' => $data['description'] ?? null,
             'is_active' => $request->boolean('is_active', true),
             'created_by' => Auth::id(),
@@ -127,7 +128,7 @@ class CopperController extends Controller
             'min_stock_level' => $data['min_stock_level'] ?? $material->min_stock_level,
             'max_stock_level' => $data['max_stock_level'] ?? $material->max_stock_level,
             'reorder_level' => $data['reorder_level'] ?? $material->reorder_level,
-            'unit_rate' => Auth::user()?->isSuperAdmin() ? ($data['unit_rate'] ?? $material->unit_rate) : $material->unit_rate,
+            'unit_rate' => $this->currentUserIsSuperAdmin() ? ($data['unit_rate'] ?? $material->unit_rate) : $material->unit_rate,
             'description' => $data['description'] ?? $material->description,
             'is_active' => $request->boolean('is_active', $material->is_active),
         ]);
@@ -170,5 +171,12 @@ class CopperController extends Controller
             'message' => 'Copper status updated.',
             'is_active' => $material->is_active,
         ]);
+    }
+
+    private function currentUserIsSuperAdmin(): bool
+    {
+        $user = Auth::user();
+
+        return $user instanceof User && $user->isSuperAdmin();
     }
 }

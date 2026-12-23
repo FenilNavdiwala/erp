@@ -10,11 +10,13 @@ use App\Models\Motor;
 use App\Models\Reason;
 use App\Models\StockTransaction;
 use App\Models\Supplier;
+use App\Models\User;
 use App\Services\AuditService;
 use App\Services\CodeGenerator;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\View\View;
@@ -153,7 +155,7 @@ class InventoryOperationController extends Controller
                 }
 
                 // Check supervisor / admin permission for stock override
-                $user = Auth::user();
+                $user = $this->currentUser();
                 if (!$user || (!$user->isSuperAdmin() && !$user->hasPermission('materials.override_limit'))) {
                     if ($request->wantsJson()) {
                         return response()->json([
@@ -235,8 +237,8 @@ class InventoryOperationController extends Controller
             $lot->current_weight = max(0, $lot->current_weight - $diff);
             $lot->save();
 
-            $transaction->quantity = -$newQty;
-            $transaction->balance_after = $lot->current_weight;
+            $transaction->quantity = number_format(-$newQty, 3, '.', '');
+            $transaction->balance_after = number_format((float) $lot->current_weight, 3, '.', '');
             $transaction->remarks = $data['remarks'] ?? null;
             $transaction->save();
 
@@ -440,7 +442,7 @@ class InventoryOperationController extends Controller
     // Stock Adjustment Store
     public function storeAdjustment(Request $request): JsonResponse|RedirectResponse
     {
-        $user = Auth::user();
+        $user = $this->currentUser();
         if (!$user || (!$user->isSuperAdmin() && !$user->hasPermission('materials.adjust'))) {
             if ($request->wantsJson()) {
                 return response()->json(['message' => 'Unauthorized: Stock adjustment requires supervisor or admin authorization.'], 403);
@@ -571,7 +573,7 @@ class InventoryOperationController extends Controller
      */
     public function cancelTransaction(Request $request, StockTransaction $transaction): JsonResponse|RedirectResponse
     {
-        $user = Auth::user();
+        $user = $this->currentUser();
         if (!$user || (!$user->isSuperAdmin() && !$user->hasPermission('materials.adjust'))) {
             if ($request->wantsJson()) {
                 return response()->json(['message' => 'Only Supervisor/Admin can cancel stock transactions.'], 403);
@@ -649,7 +651,7 @@ class InventoryOperationController extends Controller
 
             $transaction->is_cancelled = true;
             $transaction->cancelled_by = Auth::id();
-            $transaction->cancelled_at = now();
+            $transaction->cancelled_at = Carbon::now();
             $transaction->cancellation_reason = $data['cancellation_reason'];
             $transaction->save();
 
@@ -675,5 +677,12 @@ class InventoryOperationController extends Controller
 
             return back()->with('success', "Transaction {$transaction->transaction_id} cancelled. Original record kept for audit.");
         });
+    }
+
+    private function currentUser(): ?User
+    {
+        $user = Auth::user();
+
+        return $user instanceof User ? $user : null;
     }
 }

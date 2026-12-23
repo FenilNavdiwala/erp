@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\Material;
 use App\Models\MaterialCategory;
+use App\Models\User;
 use App\Services\AuditService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -54,7 +55,7 @@ class MaterialController extends Controller
 
         $materials = $query->paginate(25);
 
-        $isSuperAdmin = Auth::user()?->isSuperAdmin() ?? false;
+        $isSuperAdmin = $this->currentUserIsSuperAdmin();
 
         // Append current total stock for each material
         $materials->getCollection()->transform(function ($material) use ($isSuperAdmin) {
@@ -76,7 +77,7 @@ class MaterialController extends Controller
     {
         $data = $this->validatedMaterial($request);
 
-        if (!Auth::user()?->isSuperAdmin()) {
+        if (!$this->currentUserIsSuperAdmin()) {
             unset($data['unit_rate']);
         }
 
@@ -105,7 +106,7 @@ class MaterialController extends Controller
     {
         $data = $this->validatedMaterial($request);
 
-        if (!Auth::user()?->isSuperAdmin()) {
+        if (!$this->currentUserIsSuperAdmin()) {
             unset($data['unit_rate']);
         }
         $oldValues = $material->toArray();
@@ -191,5 +192,12 @@ class MaterialController extends Controller
         }
 
         return $data;
+    }
+
+    private function currentUserIsSuperAdmin(): bool
+    {
+        $user = Auth::user();
+
+        return $user instanceof User && $user->isSuperAdmin();
     }
 }

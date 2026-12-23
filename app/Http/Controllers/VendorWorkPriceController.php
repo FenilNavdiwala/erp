@@ -58,6 +58,7 @@ class VendorWorkPriceController extends Controller
             ...$data,
             'supplier_id' => $supplier->id,
         ]);
+        $vendorWorkPrice->syncDraftQuotationRates();
 
         AuditService::log(
             action: 'update',

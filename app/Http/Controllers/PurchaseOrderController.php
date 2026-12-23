@@ -190,8 +190,9 @@ class PurchaseOrderController extends Controller
             'transaction_date' => now(),
         ]);
 
-        $item->received_quantity = round((float) $item->received_quantity + $qty, 3);
-        $item->save();
+        $item->update([
+            'received_quantity' => round((float) $item->received_quantity + $qty, 3),
+        ]);
 
         if ((float) $item->rate > 0) {
             Material::where('id', $item->material_id)->update(['unit_rate' => $item->rate]);

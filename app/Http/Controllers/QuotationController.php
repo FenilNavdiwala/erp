@@ -12,8 +12,10 @@ use App\Models\VendorWorkPrice;
 use App\Services\AuditService;
 use App\Services\CodeGenerator;
 use App\Services\Money;
+use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\Response;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -85,6 +87,10 @@ class QuotationController extends Controller
 
     public function show(Quotation $quotation): View
     {
+        if ($quotation->status === 'draft' && $quotation->supplier_id) {
+            $this->refreshDraftRatesFromPrelist($quotation);
+        }
+
         $quotation->load(['customer', 'supplier', 'motor', 'jobCard', 'items.material', 'items.vendorWorkPrice', 'creator']);
         $motorTypes = \App\Services\MotorChecklistConfig::motorTypes();
         return view('quotations.show', compact('quotation', 'motorTypes'));
@@ -95,6 +101,16 @@ class QuotationController extends Controller
         $quotation->load(['customer', 'supplier', 'motor', 'jobCard', 'items']);
         $motorTypes = \App\Services\MotorChecklistConfig::motorTypes();
         return view('prints.quotation', compact('quotation', 'motorTypes'));
+    }
+
+    public function pdf(Quotation $quotation): Response
+    {
+        $quotation->load(['customer', 'supplier', 'motor', 'jobCard', 'items']);
+        $motorTypes = \App\Services\MotorChecklistConfig::motorTypes();
+        $pdf = Pdf::loadView('prints.quotation_pdf', compact('quotation', 'motorTypes'))
+            ->setPaper('a4', 'landscape');
+
+        return $pdf->download($quotation->quotation_no . '.pdf');
     }
 
     public function update(Request $request, Quotation $quotation): RedirectResponse
@@ -213,6 +229,21 @@ class QuotationController extends Controller
             ];
         }
         return $lines;
+    }
+
+    private function refreshDraftRatesFromPrelist(Quotation $quotation): void
+    {
+        $quotation->loadMissing('items');
+        foreach ($quotation->items as $item) {
+            if (!$item->vendor_work_price_id) {
+                continue;
+            }
+            $price = VendorWorkPrice::where('supplier_id', $quotation->supplier_id)
+                ->where('is_active', true)
+                ->find($item->vendor_work_price_id);
+            $price?->syncDraftQuotationRates();
+        }
+        $quotation->refresh();
     }
 
     private function applyVendorPricing(array $lines, ?int $supplierId): array

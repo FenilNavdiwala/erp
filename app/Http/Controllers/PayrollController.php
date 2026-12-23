@@ -100,7 +100,8 @@ class PayrollController extends Controller
                 $advanceDue = (float) EmployeeAdvance::where('user_id', $emp->id)
                     ->where('status', 'active')
                     ->get()
-                    ->sum(function (EmployeeAdvance $adv) {
+                    ->sum(function ($adv) {
+                        /** @var EmployeeAdvance $adv */
                         $remaining = max(0, (float) $adv->amount - (float) $adv->recovered_amount);
                         return min((float) $adv->monthly_deduction, $remaining);
                     });

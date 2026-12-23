@@ -840,16 +840,20 @@ class MotorInwardAndJobCardTest extends TestCase
         $this->assertEquals('WO-999', $motor->fresh()->work_order_number);
         $this->assertEquals('Overhaul', $jobCard->repair_report_data['approval']['recommended_action'] ?? null);
 
-        // Visual Inspection and Rotor Balancing are recorded; irrelevant Coil Winding is omitted.
+        // Visual Inspection and Rotor Balancing are recorded; overhauling keeps Coil Winding active.
         $this->assertDatabaseHas('process_activities', [
             'job_card_id' => $jobCard->id,
             'process_id' => $visual->id,
             'status' => 'completed',
         ]);
-        $this->assertDatabaseMissing('process_activities', [
+        $this->assertDatabaseHas('process_activities', [
             'job_card_id' => $jobCard->id,
             'process_id' => $coil->id,
         ]);
+        $this->assertNotSame(
+            'skipped',
+            \App\Models\ProcessActivity::where('job_card_id', $jobCard->id)->where('process_id', $coil->id)->value('status')
+        );
         $this->assertDatabaseHas('process_activities', [
             'job_card_id' => $jobCard->id,
             'process_id' => $balancing->id,
@@ -975,8 +979,24 @@ class MotorInwardAndJobCardTest extends TestCase
         $this->assertSame(48000.0, (float) $quotation->items()->firstOrFail()->rate);
         $this->assertSame(1.0, (float) $quotation->items()->firstOrFail()->quantity);
 
+        $this->put("/vendor-work-prices/{$statorPrice->id}", [
+            'supplier_id' => $supplier->id,
+            'category' => 'Rewinding',
+            'description' => 'Stator Rewinding (Complete)',
+            'work_type' => 'Rewinding',
+            'quantity' => 1,
+            'unit' => 'Job',
+            'rate' => 49500,
+            'is_active' => 1,
+        ])->assertRedirect(route('vendor-work-prices.index'));
+        $this->assertSame(49500.0, (float) $quotation->items()->firstOrFail()->fresh()->rate);
+
         $this->get("/quotations/{$quotation->id}")->assertOk()->assertSee('Scope of Work &amp; Quotation', false);
         $this->get("/quotations/{$quotation->id}/print")->assertOk()->assertSee('Stator Rewinding (Complete)', false);
+        $quotationPdf = $this->get("/quotations/{$quotation->id}/pdf");
+        $quotationPdf->assertOk()->assertHeader('content-type', 'application/pdf');
+        $this->assertStringStartsWith('%PDF-', $quotationPdf->getContent());
+        $this->assertStringContainsString($quotation->quotation_no . '.pdf', (string) $quotationPdf->headers->get('content-disposition'));
 
         // Regenerating quotation even with the same quotation_no ref_no updates draft without duplicate key error
         $statorPrice->update(['quantity' => 2, 'rate' => 52000]);
@@ -1040,6 +1060,13 @@ class MotorInwardAndJobCardTest extends TestCase
             'process_id' => $dismantling->id,
             'status' => 'pending',
         ]);
+
+        $preRewind = \App\Models\Process::updateOrCreate(['name' => 'Pre Rewinding Process'], ['is_active' => true]);
+        \App\Services\RepairWorkDetailsConfig::syncProcessActivities($jobCard->fresh());
+        $preRewindStatus = \App\Models\ProcessActivity::where('job_card_id', $jobCard->id)
+            ->where('process_id', $preRewind->id)
+            ->value('status');
+        $this->assertContains($preRewindStatus, ['pending', 'in_progress']);
 
         // 3. User manually overrides Dismantling to 'skipped'
         $this->post("/job-cards/{$jobCard->id}/activity", [

@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\User;
 use App\Services\AuditService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -26,7 +27,7 @@ class ProfileController extends Controller
      */
     public function update(Request $request): RedirectResponse
     {
-        $user = Auth::user();
+        $user = $this->currentUser();
 
         $validated = $request->validate([
             'name' => ['required', 'string', 'max:255'],
@@ -59,7 +60,7 @@ class ProfileController extends Controller
      */
     public function updatePassword(Request $request): RedirectResponse
     {
-        $user = Auth::user();
+        $user = $this->currentUser();
 
         $validated = $request->validate([
             'current_password' => ['required', 'current_password'],
@@ -78,5 +79,15 @@ class ProfileController extends Controller
         );
 
         return redirect()->route('profile.edit')->with('password_success', 'Password changed successfully.');
+    }
+
+    private function currentUser(): User
+    {
+        $user = Auth::user();
+        if (!$user instanceof User) {
+            abort(403);
+        }
+
+        return $user;
     }
 }

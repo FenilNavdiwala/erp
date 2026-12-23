@@ -62,7 +62,7 @@ class GeoController extends Controller
      */
     public function getStates(Request $request): JsonResponse
     {
-        $countryId = $request->get('country_id');
+        $countryId = $request->input('country_id');
         $query = State::with('country');
 
         if ($countryId) {
@@ -115,7 +115,7 @@ class GeoController extends Controller
      */
     public function getCities(Request $request): JsonResponse
     {
-        $stateId = $request->get('state_id');
+        $stateId = $request->input('state_id');
         $query = City::with('state');
 
         if ($stateId) {
