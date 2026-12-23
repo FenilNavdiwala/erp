@@ -26,7 +26,7 @@
         @php
             $user = Auth::user();
             $isSuperAdmin = $user && $user->isSuperAdmin();
-            $isAdmin = !$user || $user->hasRole('admin') || $isSuperAdmin;
+            $isAdmin = $user && ($user->hasRole('admin') || $isSuperAdmin);
             $isSupervisor = $user && $user->hasRole('supervisor');
             $isStorekeeper = $user && $user->hasRole('storekeeper');
             $isTechnician = $user && $user->hasRole('technician');
@@ -49,7 +49,7 @@
             $showInventoryHub = $canAny(['materials.view', 'materials.manage', 'materials.inward', 'materials.issue', 'materials.adjust', 'copper.view']);
             $showInventorySection = $showInventoryHub || $showMatInward || $showMatIssue || $showMatReturn || $showStockAudit || $showStockAdjust;
 
-            $showCommercial = $can('quotations.view') || $can('quotations.manage') || $can('invoices.view') || $can('invoices.manage') || $can('purchase_orders.manage');
+            $showCommercial = $isAdmin || $can('invoices.view') || $can('invoices.manage') || $can('purchase_orders.manage');
             $showAttendance = $canAny(['attendance.view', 'attendance.add', 'attendance.edit']);
             $showPayroll = $canAny(['payroll.view', 'payroll.add', 'payroll.edit']);
             $showWorkAssignments = $canAny(['work_assignments.view', 'work_assignments.add', 'work_assignments.edit']);
@@ -77,7 +77,7 @@
             $commercialActive = request()->is('quotations*') || request()->is('invoices*') || request()->is('purchase-orders*');
             $hrPayrollActive = request()->is('attendance*') || request()->is('payroll*') || request()->is('employee-advances*') || request()->is('work-assignments*');
             $analyticsActive = request()->is('reports*') || request()->is('audit-logs*');
-            $masterActive = request()->is('materials') || request()->is('material-categories*') || request()->is('copper*') || request()->is('customers*') || request()->is('suppliers*') || request()->is('locations*') || request()->is('processes*') || request()->is('reasons*') || request()->is('job-types*') || request()->is('test-configs*') || request()->is('organizations*') || request()->is('users*') || request()->is('roles*');
+            $masterActive = request()->is('materials') || request()->is('material-categories*') || request()->is('vendor-work-prices*') || request()->is('copper*') || request()->is('customers*') || request()->is('suppliers*') || request()->is('locations*') || request()->is('processes*') || request()->is('reasons*') || request()->is('job-types*') || request()->is('test-configs*') || request()->is('organizations*') || request()->is('users*') || request()->is('roles*');
         @endphp
 
         <div class="nav-group {{ $coreActive ? 'open has-active' : 'open' }}" data-group="core">
@@ -195,7 +195,7 @@
                 <i class="fa-solid fa-chevron-down nav-group-chevron"></i>
             </button>
             <div class="nav-group-items">
-                @if($can('quotations.view') || $can('quotations.manage'))
+                @if($isAdmin)
                 <a href="{{ route('quotations.index') }}" class="nav-item {{ request()->is('quotations*') ? 'active' : '' }}">
                     <i class="fa-solid fa-file-signature"></i> <span>Quotations</span>
                 </a>
@@ -279,6 +279,11 @@
                 @if($showCategories)
                 <a href="{{ url('/material-categories') }}" class="nav-item {{ request()->is('material-categories*') ? 'active' : '' }}">
                     <i class="fa-solid fa-layer-group"></i> <span>Categories</span>
+                </a>
+                @endif
+                @if($isAdmin)
+                <a href="{{ route('vendor-work-prices.index') }}" class="nav-item {{ request()->is('vendor-work-prices*') ? 'active' : '' }}">
+                    <i class="fa-solid fa-list-check"></i> <span>Vendor Work Pre-list</span>
                 </a>
                 @endif
                 @if($showCopper)

@@ -30,18 +30,15 @@
         @php
             $latestQuotation = $motor->quotations()->latest('id')->first();
         @endphp
-        @if($latestQuotation && auth()->user()->hasAnyPermission(['quotations.view', 'quotations.manage']))
+        @if($latestQuotation && (auth()->user()->hasRole('admin') || auth()->user()->isSuperAdmin()))
         <a href="{{ route('quotations.show', $latestQuotation) }}" class="btn-erp btn-erp-secondary">
             <i class="fa-solid fa-file-signature"></i> Quotation ({{ $latestQuotation->quotation_no }})
         </a>
-        @elseif($motor->jobCard && auth()->user()->hasPermission('job_cards.update_work'))
-        <form method="POST" action="{{ route('job-cards.generate-quotation', $motor->jobCard) }}" style="display: inline;">
-            @csrf
-            <button type="submit" class="btn-erp btn-erp-secondary">
-                <i class="fa-solid fa-file-signature"></i> Quotation
-            </button>
-        </form>
-        @elseif(auth()->user()->hasPermission('quotations.manage'))
+        @elseif($motor->jobCard && (auth()->user()->hasRole('admin') || auth()->user()->isSuperAdmin()))
+        <a href="{{ route('job-cards.show', ['jobCard' => $motor->jobCard, 'tab' => 'work-details']) }}" class="btn-erp btn-erp-secondary">
+            <i class="fa-solid fa-file-signature"></i> Generate Quotation
+        </a>
+        @elseif(auth()->user()->hasRole('admin') || auth()->user()->isSuperAdmin())
         <a href="{{ route('quotations.create', ['motor_id' => $motor->id]) }}" class="btn-erp btn-erp-secondary">
             <i class="fa-solid fa-file-signature"></i> Quotation
         </a>

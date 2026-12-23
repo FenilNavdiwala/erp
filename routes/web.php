@@ -36,6 +36,7 @@ use App\Http\Controllers\SupplierController;
 use App\Http\Controllers\TestConfigController;
 use App\Http\Controllers\TestingController;
 use App\Http\Controllers\UserController;
+use App\Http\Controllers\VendorWorkPriceController;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Route;
 
@@ -107,6 +108,7 @@ Route::middleware(['auth', 'prevent.back'])->group(function () {
         Route::get('/my-jobs', [JobCardController::class, 'mine'])->name('job-cards.mine');
         Route::get('/job-cards/{jobCard}', [JobCardController::class, 'show'])->name('job-cards.show');
         Route::get('/job-cards/{jobCard}/print', [JobCardController::class, 'print'])->name('job-cards.print');
+        Route::get('/job-cards/{jobCard}/pdf', [JobCardController::class, 'pdf'])->name('job-cards.pdf');
         Route::get('/job-cards/{jobCard}/rewinding', [JobCardController::class, 'rewindingShow'])->name('job-cards.rewinding.show');
         Route::get('/job-cards/{jobCard}/rewinding/pdf', [JobCardController::class, 'rewindingPdf'])->name('job-cards.rewinding.pdf');
         Route::post('/job-cards/{jobCard}/rewinding/verify', [JobCardController::class, 'verifyRewindingPassword'])->name('job-cards.rewinding.verify');
@@ -132,8 +134,10 @@ Route::middleware(['auth', 'prevent.back'])->group(function () {
         Route::post('/job-cards/{jobCard}/activity', [JobCardController::class, 'addProcessActivity'])->name('job-cards.activity');
         Route::post('/job-cards/{jobCard}/activity/{process}/assign', [JobCardController::class, 'assignProcessActivityUsers'])->name('job-cards.activity.assign');
         Route::post('/job-cards/{jobCard}/sync-stages', [JobCardController::class, 'syncStages'])->name('job-cards.sync-stages');
-        Route::post('/job-cards/{jobCard}/generate-quotation', [JobCardController::class, 'generateQuotation'])->name('job-cards.generate-quotation');
     });
+    Route::post('/job-cards/{jobCard}/generate-quotation', [JobCardController::class, 'generateQuotation'])
+        ->middleware('role:admin')
+        ->name('job-cards.generate-quotation');
 
     // Job Card Final Inspection & Cancel
     Route::post('/job-cards/{jobCard}/final-inspection', [JobCardController::class, 'finalInspection'])
@@ -253,16 +257,18 @@ Route::middleware(['auth', 'prevent.back'])->group(function () {
         Route::post('/organizations/switch', [\App\Http\Controllers\OrganizationController::class, 'switchActive'])->name('organizations.switch');
     });
 
-    Route::middleware('permission:quotations.manage')->group(function () {
+    Route::middleware('role:admin')->group(function () {
         Route::get('/quotations/create', [QuotationController::class, 'create'])->name('quotations.create');
         Route::post('/quotations', [QuotationController::class, 'store'])->name('quotations.store');
         Route::put('/quotations/{quotation}', [QuotationController::class, 'update'])->name('quotations.update');
         Route::post('/quotations/{quotation}/status', [QuotationController::class, 'updateStatus'])->name('quotations.status');
-    });
-    Route::middleware('permission:quotations.view,quotations.manage')->group(function () {
         Route::get('/quotations', [QuotationController::class, 'index'])->name('quotations.index');
         Route::get('/quotations/{quotation}/print', [QuotationController::class, 'print'])->name('quotations.print');
         Route::get('/quotations/{quotation}', [QuotationController::class, 'show'])->name('quotations.show');
+        Route::get('/vendor-work-prices', [VendorWorkPriceController::class, 'index'])->name('vendor-work-prices.index');
+        Route::post('/vendor-work-prices', [VendorWorkPriceController::class, 'store'])->name('vendor-work-prices.store');
+        Route::put('/vendor-work-prices/{vendorWorkPrice}', [VendorWorkPriceController::class, 'update'])->name('vendor-work-prices.update');
+        Route::delete('/vendor-work-prices/{vendorWorkPrice}', [VendorWorkPriceController::class, 'destroy'])->name('vendor-work-prices.destroy');
     });
 
     Route::middleware('permission:invoices.manage')->group(function () {

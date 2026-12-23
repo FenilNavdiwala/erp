@@ -9,6 +9,11 @@
         <p class="page-subtitle">Manage main categories and the subcategories used on materials, stock, and reports</p>
     </div>
     <div style="display: flex; gap: 8px; flex-wrap: wrap;">
+        @if(auth()->user()->hasRole('admin') || auth()->user()->isSuperAdmin())
+        <a href="{{ route('vendor-work-prices.index') }}" class="btn-erp btn-erp-primary">
+            <i class="fa-solid fa-list-check"></i> Vendor Work Pre-list
+        </a>
+        @endif
         <a href="{{ url('/inventory') }}" class="btn-erp btn-erp-secondary">
             <i class="fa-solid fa-arrow-left"></i> Back to Inventory
         </a>

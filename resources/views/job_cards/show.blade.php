@@ -122,6 +122,9 @@
         <a href="{{ route('job-cards.print', $jobCard->id) }}" target="_blank" class="btn-erp btn-erp-secondary">
             <i class="fa-solid fa-print"></i> Print Job Card
         </a>
+        <a href="{{ route('job-cards.pdf', $jobCard) }}" class="btn-erp btn-erp-secondary">
+            <i class="fa-solid fa-file-pdf"></i> Download FIR PDF
+        </a>
         {{-- @if(auth()->user()->hasPermission('quotations.manage') && $jobCard->motor)
         <a href="{{ route('quotations.create', ['motor_id' => $jobCard->motor_id]) }}" class="btn-erp btn-erp-secondary">Quotation</a>
         @endif --}}

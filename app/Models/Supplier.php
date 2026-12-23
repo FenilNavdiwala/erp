@@ -91,4 +91,9 @@ class Supplier extends Model
     {
         return $this->hasMany(MaterialLot::class);
     }
+
+    public function vendorWorkPrices(): HasMany
+    {
+        return $this->hasMany(VendorWorkPrice::class);
+    }
 }

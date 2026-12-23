@@ -88,6 +88,9 @@
             <strong>Job Card No.:</strong> {{ $jc?->job_id ?? '—' }}<br>
             <strong>Motor Sr. No.:</strong> {{ $md['motor_serial_no'] ?? $motor?->motor_serial_no ?? '—' }}<br>
             <strong>Location / Plant:</strong> {{ $md['plant_area'] ?? $motor?->plant_area ?? '—' }}
+            @if($quotation->supplier)
+                <br><strong>Vendor Rate List:</strong> {{ $quotation->supplier->name }}
+            @endif
         </div>
     </div>
 

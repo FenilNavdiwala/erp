@@ -105,6 +105,16 @@ class RepairWorkDetailsConfig
         ];
     }
 
+    public static function quotationCategories(): array
+    {
+        return [
+            'Rewinding' => 'Rewinding',
+            'Replacement' => 'Replacement',
+            'Machining' => 'Machining',
+            'Service' => 'Service',
+        ];
+    }
+
     /**
      * Automatically synchronize ProcessActivity rows on a JobCard based on its
      * Motor Status, Repair & Work Details, Rewinding Specs, Testing Records, and Final Inspection.
@@ -218,6 +228,11 @@ class RepairWorkDetailsConfig
 
         foreach ($processes as $process) {
             $name = $process->name;
+            $act = $existing->get($process->id);
+            if ($act?->is_manual_override) {
+                continue;
+            }
+
             $desiredStatus = 'pending';
             $remarks = null;
 
@@ -394,7 +409,21 @@ class RepairWorkDetailsConfig
                 }
             }
 
-            $act = $existing->get($process->id);
+            if ($desiredStatus === 'skipped') {
+                if ($act && $act->status !== 'completed') {
+                    $wasAutoSkipped = str_starts_with((string) $act->remarks, 'Skipped —');
+                    if ($act->status !== 'pending' || $wasAutoSkipped) {
+                        $act->status = 'pending';
+                        if ($wasAutoSkipped) {
+                            $act->remarks = null;
+                        }
+                        $act->save();
+                        $updated++;
+                    }
+                }
+                continue;
+            }
+
             if (!$act) {
                 $act = ProcessActivity::create([
                     'job_card_id' => $jobCard->id,
@@ -411,10 +440,6 @@ class RepairWorkDetailsConfig
                 $existing->put($process->id, $act);
                 $created++;
             } else {
-                // Respect any manual override made by a user
-                if ($act->is_manual_override) {
-                    continue;
-                }
                 if ($act->status === 'completed' && $desiredStatus !== 'completed') {
                     continue;
                 }
@@ -523,9 +548,6 @@ class RepairWorkDetailsConfig
                     'description' => 'Stator Rewinding (Complete)',
                     'fir_observation' => $reason,
                     'work_type' => 'Rewinding',
-                    'quantity' => 1,
-                    'unit' => 'Job',
-                    'rate' => 0,
                     'remarks' => '',
                 ];
             } elseif (in_array($key, ['de_side_bearing', 'nde_side_bearing'], true)) {
@@ -537,9 +559,6 @@ class RepairWorkDetailsConfig
                     'description' => ($key === 'de_side_bearing' ? 'DE Bearing' : 'NDE Bearing') . $bearingNo,
                     'fir_observation' => $reason,
                     'work_type' => 'Replacement',
-                    'quantity' => 1,
-                    'unit' => 'Nos.',
-                    'rate' => 0,
                     'remarks' => '',
                 ];
             } else {
@@ -550,9 +569,6 @@ class RepairWorkDetailsConfig
                     'description' => $cfg['label'] . ' Repair / Replacement',
                     'fir_observation' => $reason,
                     'work_type' => str_contains($key, 'shaft') || str_contains($key, 'housing') ? 'Machining' : 'Replacement',
-                    'quantity' => 1,
-                    'unit' => 'Job',
-                    'rate' => 0,
                     'remarks' => '',
                 ];
             }
@@ -572,9 +588,6 @@ class RepairWorkDetailsConfig
                 'description' => $cfg['label'] . ($key === 'cooling_fan' ? ' (Blower)' : ''),
                 'fir_observation' => $reason,
                 'work_type' => 'Replacement',
-                'quantity' => 1,
-                'unit' => 'Nos.',
-                'rate' => 0,
                 'remarks' => '',
             ];
         }
@@ -596,9 +609,6 @@ class RepairWorkDetailsConfig
                 'description' => $label . ' Repair / Replacement',
                 'fir_observation' => $reason,
                 'work_type' => 'Replacement',
-                'quantity' => 1,
-                'unit' => 'Job',
-                'rate' => 0,
                 'remarks' => '',
             ];
         }
@@ -618,9 +628,6 @@ class RepairWorkDetailsConfig
                 'description' => $label,
                 'fir_observation' => $reason,
                 'work_type' => 'Replacement',
-                'quantity' => 1,
-                'unit' => 'Nos.',
-                'rate' => 0,
                 'remarks' => '',
             ];
         }
@@ -636,9 +643,6 @@ class RepairWorkDetailsConfig
                 'description' => $label,
                 'fir_observation' => 'Required as per Shaft & Component Repair Scope',
                 'work_type' => 'Machining',
-                'quantity' => 1,
-                'unit' => 'Job',
-                'rate' => 0,
                 'remarks' => '',
             ];
         }
@@ -648,9 +652,6 @@ class RepairWorkDetailsConfig
                 'description' => trim((string) $sr['others_text']),
                 'fir_observation' => 'As per FIR Shaft & Component Scope',
                 'work_type' => 'Machining',
-                'quantity' => 1,
-                'unit' => 'Job',
-                'rate' => 0,
                 'remarks' => '',
             ];
         }
@@ -667,9 +668,6 @@ class RepairWorkDetailsConfig
                 'description' => $label,
                 'fir_observation' => 'Required as per Shaft & Component Repair Scope',
                 'work_type' => 'Machining',
-                'quantity' => 1,
-                'unit' => 'Job',
-                'rate' => 0,
                 'remarks' => '',
             ];
         }
@@ -681,9 +679,6 @@ class RepairWorkDetailsConfig
                 'description' => 'Dynamic Balancing of Rotor',
                 'fir_observation' => 'Balancing required',
                 'work_type' => 'Balancing',
-                'quantity' => 1,
-                'unit' => 'Job',
-                'rate' => 0,
                 'remarks' => '',
             ];
         }

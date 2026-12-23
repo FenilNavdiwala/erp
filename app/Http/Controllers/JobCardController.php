@@ -12,7 +12,9 @@ use App\Models\ProcessActivity;
 use App\Models\Quotation;
 use App\Models\Reason;
 use App\Models\Role;
+use App\Models\Supplier;
 use App\Models\User;
+use App\Models\VendorWorkPrice;
 use App\Services\AuditService;
 use App\Services\CodeGenerator;
 use App\Services\Money;
@@ -140,6 +142,10 @@ class JobCardController extends Controller
             $isRewindingUnlocked = false;
         }
         $canChangeRewindingPassword = RewindingAccessService::canChangePassword(Auth::user());
+        $canManageQuotations = Auth::user()?->hasRole('admin') || Auth::user()?->isSuperAdmin();
+        $vendors = $canManageQuotations
+            ? Supplier::where('is_active', true)->orderBy('name')->get(['id', 'name'])
+            : collect();
 
         if (request()->wantsJson()) {
             $jobCardPayload = $jobCard->toArray();
@@ -168,7 +174,9 @@ class JobCardController extends Controller
             'motorTypes',
             'motorChecklists',
             'isRewindingUnlocked',
-            'canChangeRewindingPassword'
+            'canChangeRewindingPassword',
+            'canManageQuotations',
+            'vendors'
         ));
     }
 
@@ -195,6 +203,19 @@ class JobCardController extends Controller
         $isRewindingUnlocked = RewindingAccessService::isUnlocked(request(), $jobCard);
 
         return view('job_cards.print', compact('jobCard', 'consumptionRows', 'isRewindingUnlocked'));
+    }
+
+    public function pdf(JobCard $jobCard): Response
+    {
+        $jobCard->load([
+            'motor.customer',
+            'processActivities.process',
+            'processActivities.technician',
+        ]);
+        $pdf = Pdf::loadView('job_cards.pdf', compact('jobCard'))
+            ->setPaper('a4', 'portrait');
+
+        return $pdf->download("fir_{$jobCard->job_id}.pdf");
     }
 
     public function update(Request $request, JobCard $jobCard): JsonResponse|RedirectResponse
@@ -574,6 +595,10 @@ class JobCardController extends Controller
             $this->update($request, $jobCard);
         }
 
+        $data = $request->validate([
+            'supplier_id' => ['required', 'integer', 'exists:suppliers,id'],
+        ]);
+        $vendor = Supplier::where('is_active', true)->findOrFail($data['supplier_id']);
         $jobCard = $jobCard->fresh(['motor.customer']);
         $motor = $jobCard->motor;
         if (!$motor || !$motor->customer_id) {
@@ -585,40 +610,66 @@ class JobCardController extends Controller
             return back()->with('error', 'Select at least one "For Quotation" item in Sections B, E, G, or enable Dynamic Balancing.');
         }
 
+        $prices = VendorWorkPrice::where('supplier_id', $vendor->id)
+            ->where('is_active', true)
+            ->get()
+            ->keyBy(fn (VendorWorkPrice $price) => $this->vendorWorkPriceKey($price->category, $price->description));
+        $missingPrices = [];
+        foreach ($items as &$item) {
+            $price = $prices->get($this->vendorWorkPriceKey($item['category'], $item['description']));
+            if (!$price) {
+                $missingPrices[] = $item['description'];
+                continue;
+            }
+            $item['vendor_work_price_id'] = $price->id;
+            $item['quantity'] = (float) $price->quantity;
+            $item['unit'] = $price->unit;
+            $item['rate'] = (float) $price->rate;
+            $item['category'] = $price->category;
+            $item['work_type'] = $price->work_type ?: $item['work_type'];
+        }
+        unset($item);
+
+        if ($missingPrices !== []) {
+            return back()->with('error', 'Add active pre-list rates for this vendor before generating the quotation: ' . implode(', ', $missingPrices));
+        }
+
         $motorTypes = MotorChecklistConfig::motorTypes();
         $typeLabel = $motorTypes[$jobCard->motor_type ?? 'squirrel_cage'] ?? 'LT Motor';
         $manualRef = trim((string) ($jobCard->repair_report_data['quotation']['ref_no'] ?? ''));
 
-        $quotation = DB::transaction(function () use ($jobCard, $motor, $items, $typeLabel, $manualRef) {
+        $quotation = DB::transaction(function () use ($jobCard, $motor, $items, $typeLabel, $manualRef, $vendor) {
             $gstPercent = (float) config('erp.default_gst_percent', 18);
-            $totals = Money::totals(0, $gstPercent);
+            $itemsTotal = array_sum(array_map(
+                fn (array $line) => round($line['quantity'] * $line['rate'], 2),
+                $items
+            ));
+            $totals = Money::totals($itemsTotal, $gstPercent);
 
             $existingDraft = $manualRef !== ''
                 ? Quotation::where('quotation_no', $manualRef)->first()
                 : null;
 
             if ($existingDraft && (int) $existingDraft->job_card_id === (int) $jobCard->id && $existingDraft->status === 'draft') {
-                $existingRates = $existingDraft->items()->pluck('rate', 'description')->toArray();
                 $existingDraft->items()->delete();
-                $itemsTotal = 0;
                 foreach ($items as $line) {
-                    $rate = (float) ($existingRates[$line['description']] ?? $line['rate']);
-                    $amount = round($line['quantity'] * $rate, 2);
-                    $itemsTotal += $amount;
+                    $amount = round($line['quantity'] * $line['rate'], 2);
                     $existingDraft->items()->create([
+                        'vendor_work_price_id' => $line['vendor_work_price_id'],
                         'category' => $line['category'],
                         'description' => $line['description'],
                         'fir_observation' => $line['fir_observation'],
                         'work_type' => $line['work_type'],
                         'quantity' => $line['quantity'],
                         'unit' => $line['unit'],
-                        'rate' => $rate,
+                        'rate' => $line['rate'],
                         'amount' => $amount,
                         'remarks' => $line['remarks'] ?? null,
                     ]);
                 }
                 $totals = Money::totals($itemsTotal + (float) $existingDraft->labour_amount, (float) $existingDraft->gst_percent);
                 $existingDraft->update([
+                    'supplier_id' => $vendor->id,
                     'customer_ref_no' => $motor->work_order_number,
                     'subject' => "Quotation for Repair & Rewinding of {$typeLabel}",
                     'taxable_amount' => $totals['taxable_amount'],
@@ -638,6 +689,7 @@ class JobCardController extends Controller
                 'customer_id' => $motor->customer_id,
                 'motor_id' => $motor->id,
                 'job_card_id' => $jobCard->id,
+                'supplier_id' => $vendor->id,
                 'fir_ref_no' => $jobCard->job_id,
                 'customer_ref_no' => $motor->work_order_number,
                 'subject' => "Quotation for Repair & Rewinding of {$typeLabel}",
@@ -658,6 +710,7 @@ class JobCardController extends Controller
 
             foreach ($items as $line) {
                 $quotation->items()->create([
+                    'vendor_work_price_id' => $line['vendor_work_price_id'],
                     'category' => $line['category'],
                     'description' => $line['description'],
                     'fir_observation' => $line['fir_observation'],
@@ -678,7 +731,7 @@ class JobCardController extends Controller
         RepairWorkDetailsConfig::syncProcessActivities($jobCard);
 
         return redirect()->route('quotations.show', $quotation)
-            ->with('success', "Quotation {$quotation->quotation_no} generated from FIR {$jobCard->job_id}. Enter rates below and save.");
+            ->with('success', "Quotation {$quotation->quotation_no} generated using {$vendor->name}'s approved work pre-list.");
     }
 
     public function finalInspection(Request $request, JobCard $jobCard): JsonResponse|RedirectResponse
@@ -1169,6 +1222,13 @@ class JobCardController extends Controller
         }
 
         return $payload;
+    }
+
+    private function vendorWorkPriceKey(string $category, string $description): string
+    {
+        $normalize = static fn (string $value): string => strtolower(trim((string) preg_replace('/\s+/u', ' ', $value)));
+
+        return $normalize($category) . '|' . $normalize($description);
     }
 
     public static function rewindingDataLabels(): array

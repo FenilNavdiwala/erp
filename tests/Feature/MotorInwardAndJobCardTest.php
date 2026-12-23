@@ -7,6 +7,8 @@ use App\Models\Location;
 use App\Models\Motor;
 use App\Models\MotorMovement;
 use App\Models\Reason;
+use App\Models\Supplier;
+use App\Models\VendorWorkPrice;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
@@ -797,10 +799,10 @@ class MotorInwardAndJobCardTest extends TestCase
             'status' => 'open',
         ]);
 
-        $visual = \App\Models\Process::create(['name' => 'Visual Inspection', 'sequence_order' => 1, 'is_active' => true]);
-        $coil = \App\Models\Process::create(['name' => 'Coil Winding & Insertion', 'sequence_order' => 4, 'is_active' => true]);
-        $balancing = \App\Models\Process::create(['name' => 'Rotor Balancing', 'sequence_order' => 9, 'is_active' => true]);
-        $complete = \App\Models\Process::create(['name' => 'Complete', 'sequence_order' => 13, 'is_active' => true]);
+        $visual = \App\Models\Process::updateOrCreate(['name' => 'Visual Inspection'], ['sequence_order' => 1, 'is_active' => true]);
+        $coil = \App\Models\Process::updateOrCreate(['name' => 'Coil Winding & Insertion'], ['sequence_order' => 4, 'is_active' => true]);
+        $balancing = \App\Models\Process::updateOrCreate(['name' => 'Rotor Balancing'], ['sequence_order' => 9, 'is_active' => true]);
+        $complete = \App\Models\Process::updateOrCreate(['name' => 'Complete'], ['sequence_order' => 13, 'is_active' => true]);
 
         // Render show page with new Repair & Work Details sections A-J
         $this->get("/job-cards/{$jobCard->id}")
@@ -838,16 +840,15 @@ class MotorInwardAndJobCardTest extends TestCase
         $this->assertEquals('WO-999', $motor->fresh()->work_order_number);
         $this->assertEquals('Overhaul', $jobCard->repair_report_data['approval']['recommended_action'] ?? null);
 
-        // Visual Inspection -> completed, Coil Winding -> skipped (overhauling only), Rotor Balancing -> completed
+        // Visual Inspection and Rotor Balancing are recorded; irrelevant Coil Winding is omitted.
         $this->assertDatabaseHas('process_activities', [
             'job_card_id' => $jobCard->id,
             'process_id' => $visual->id,
             'status' => 'completed',
         ]);
-        $this->assertDatabaseHas('process_activities', [
+        $this->assertDatabaseMissing('process_activities', [
             'job_card_id' => $jobCard->id,
             'process_id' => $coil->id,
-            'status' => 'skipped',
         ]);
         $this->assertDatabaseHas('process_activities', [
             'job_card_id' => $jobCard->id,
@@ -883,8 +884,20 @@ class MotorInwardAndJobCardTest extends TestCase
             'motor_id' => $motor->id,
             'status' => 'open',
         ]);
+        $supplier = Supplier::create(['name' => 'Approved Rewinding Vendor']);
+        $prices = collect([
+            ['category' => 'Rewinding', 'description' => 'Stator Rewinding (Complete)', 'work_type' => 'Rewinding', 'quantity' => 1, 'unit' => 'Job', 'rate' => 48000],
+            ['category' => 'Replacement', 'description' => 'Cooling Fan (Blower)', 'work_type' => 'Replacement', 'quantity' => 1, 'unit' => 'Nos', 'rate' => 850],
+            ['category' => 'Machining', 'description' => 'Shaft Machining & Restoration', 'work_type' => 'Machining', 'quantity' => 1, 'unit' => 'Job', 'rate' => 2500],
+            ['category' => 'Service', 'description' => 'Dynamic Balancing of Rotor', 'work_type' => 'Service', 'quantity' => 1, 'unit' => 'Job', 'rate' => 1200],
+        ])->map(fn (array $price) => VendorWorkPrice::create([
+            ...$price,
+            'supplier_id' => $supplier->id,
+            'is_active' => true,
+        ]));
 
         $res = $this->post("/job-cards/{$jobCard->id}/generate-quotation", [
+            'supplier_id' => $supplier->id,
             'motor_type' => 'squirrel_cage',
             'repair_report' => [
                 'motor_details' => [
@@ -932,20 +945,26 @@ class MotorInwardAndJobCardTest extends TestCase
         ]);
         $this->assertCount(4, $quotation->items);
         $this->assertEmpty($quotation->items->firstWhere('description', 'Stator Rewinding (Complete)')?->remarks);
+        $statorPrice = $prices->firstWhere('description', 'Stator Rewinding (Complete)');
+        $statorItem = $quotation->items->firstWhere('description', 'Stator Rewinding (Complete)');
+        $this->assertSame($statorPrice->id, $statorItem->vendor_work_price_id);
+        $this->assertSame(1.0, (float) $statorItem->quantity);
+        $this->assertSame(48000.0, (float) $statorItem->rate);
 
-        // Update quotation rate and verify totals + print view
+        // Vendor-linked lines ignore manual rates and retain the pre-listed source.
         $this->put("/quotations/{$quotation->id}", [
             'quotation_date' => now()->toDateString(),
             'gst_percent' => 18,
             'lines' => [
                 [
+                    'vendor_work_price_id' => $statorPrice->id,
                     'category' => 'Rewinding',
                     'description' => 'Stator Rewinding (Complete)',
                     'fir_observation' => 'Stator winding blast',
                     'work_type' => 'Rewinding',
-                    'quantity' => 1,
+                    'quantity' => 100,
                     'unit' => 'Job',
-                    'rate' => 48000,
+                    'rate' => 1,
                 ],
             ],
         ])->assertRedirect(route('quotations.index', [], false));
@@ -953,12 +972,16 @@ class MotorInwardAndJobCardTest extends TestCase
         $quotation->refresh();
         $this->assertEquals(48000.00, (float) $quotation->taxable_amount);
         $this->assertEquals(56640.00, (float) $quotation->total);
+        $this->assertSame(48000.0, (float) $quotation->items()->firstOrFail()->rate);
+        $this->assertSame(1.0, (float) $quotation->items()->firstOrFail()->quantity);
 
         $this->get("/quotations/{$quotation->id}")->assertOk()->assertSee('Scope of Work &amp; Quotation', false);
         $this->get("/quotations/{$quotation->id}/print")->assertOk()->assertSee('Stator Rewinding (Complete)', false);
 
         // Regenerating quotation even with the same quotation_no ref_no updates draft without duplicate key error
+        $statorPrice->update(['quantity' => 2, 'rate' => 52000]);
         $regen = $this->post("/job-cards/{$jobCard->id}/generate-quotation", [
+            'supplier_id' => $supplier->id,
             'motor_type' => 'squirrel_cage',
             'repair_report' => [
                 'quotation' => ['ref_no' => $quotation->quotation_no],
@@ -968,15 +991,17 @@ class MotorInwardAndJobCardTest extends TestCase
             ],
         ]);
         $regen->assertRedirect(route('quotations.show', $quotation));
+        $this->assertSame(2.0, (float) $quotation->items()->firstOrFail()->quantity);
+        $this->assertSame(52000.0, (float) $quotation->items()->firstOrFail()->rate);
     }
 
     public function test_automatic_process_activities_sync_and_respect_manual_override(): void
     {
         $customer = Customer::create(['name' => 'Auto Sync Customer']);
-        $visual = \App\Models\Process::create(['name' => 'Visual Inspection', 'sequence_order' => 1, 'is_active' => true]);
-        $dismantling = \App\Models\Process::create(['name' => 'Dismantling', 'sequence_order' => 2, 'is_active' => true]);
-        $finalTest = \App\Models\Process::create(['name' => 'Final Testing (No Load, HV, IR)', 'sequence_order' => 11, 'is_active' => true]);
-        $complete = \App\Models\Process::create(['name' => 'Complete', 'sequence_order' => 13, 'is_active' => true]);
+        $visual = \App\Models\Process::updateOrCreate(['name' => 'Visual Inspection'], ['sequence_order' => 1, 'is_active' => true]);
+        $dismantling = \App\Models\Process::updateOrCreate(['name' => 'Dismantling'], ['sequence_order' => 2, 'is_active' => true]);
+        $finalTest = \App\Models\Process::updateOrCreate(['name' => 'Final Testing (No Load, HV, IR)'], ['sequence_order' => 11, 'is_active' => true]);
+        $complete = \App\Models\Process::updateOrCreate(['name' => 'Complete'], ['sequence_order' => 13, 'is_active' => true]);
 
         // 1. Motor Inward auto-initializes process activities
         $this->postJson('/motors/inward', [
@@ -997,7 +1022,7 @@ class MotorInwardAndJobCardTest extends TestCase
             'is_manual_override' => 0,
         ]);
 
-        // 2. Saving FIR completes Visual Inspection and auto-starts next pending stage (Dismantling)
+        // 2. Saving FIR completes Visual Inspection; unrelated stages remain pending rather than skipped.
         $this->put("/job-cards/{$jobCard->id}", [
             'motor_type' => 'squirrel_cage',
             'repair_report' => [
@@ -1013,7 +1038,7 @@ class MotorInwardAndJobCardTest extends TestCase
         $this->assertDatabaseHas('process_activities', [
             'job_card_id' => $jobCard->id,
             'process_id' => $dismantling->id,
-            'status' => 'in_progress',
+            'status' => 'pending',
         ]);
 
         // 3. User manually overrides Dismantling to 'skipped'
@@ -1072,9 +1097,9 @@ class MotorInwardAndJobCardTest extends TestCase
             'status' => 'open',
         ]);
 
-        $p1 = \App\Models\Process::create(['name' => 'Stripping, Core Cleaning & Slot Insulation', 'sequence_order' => 3, 'is_active' => true]);
-        $p2 = \App\Models\Process::create(['name' => 'Coil Winding & Insertion', 'sequence_order' => 4, 'is_active' => true]);
-        $p3 = \App\Models\Process::create(['name' => 'Connection & Lacing', 'sequence_order' => 5, 'is_active' => true]);
+        $p1 = \App\Models\Process::updateOrCreate(['name' => 'Pre Rewinding Process'], ['sequence_order' => 3, 'is_active' => true]);
+        $p2 = \App\Models\Process::updateOrCreate(['name' => 'Coil Winding & Insertion'], ['sequence_order' => 4, 'is_active' => true]);
+        $p3 = \App\Models\Process::updateOrCreate(['name' => 'Connection & Lacing'], ['sequence_order' => 5, 'is_active' => true]);
 
         // Unlock Rewinding Specifications
         $this->postJson("/job-cards/{$jobCard->id}/rewinding/verify", [

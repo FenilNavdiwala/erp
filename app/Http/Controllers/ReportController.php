@@ -11,17 +11,35 @@ use App\Models\Motor;
 use App\Models\ProcessActivity;
 use App\Models\StockTransaction;
 use App\Models\TestRecord;
+use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\Rule;
 use Illuminate\View\View;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class ReportController extends Controller
 {
+    private const REPORT_TYPES = [
+        'motor_stock',
+        'copper_stock',
+        'daily_inward',
+        'daily_dispatch',
+        'motor_pending',
+        'material_stock',
+        'motor_consumption',
+        'material_consumption',
+        'technician_work',
+        'rework_report',
+        'low_stock',
+        'stock_adjustment',
+        'completed_not_dispatched',
+    ];
+
     public function index(Request $request): View
     {
-        $reportType = $request->get('type', 'motor_stock');
+        $reportType = $this->validatedReportType($request);
         $fromDate = $request->get('from_date', date('Y-m-d', strtotime('-30 days')));
         $toDate = $request->get('to_date', date('Y-m-d'));
 
@@ -31,23 +49,26 @@ class ReportController extends Controller
     }
 
     /**
-     * Printable PDF-ready HTML report (browser Print → Save as PDF).
+     * Downloadable PDF report.
      */
-    public function exportPdf(Request $request): View
+    public function exportPdf(Request $request): Response
     {
-        $reportType = $request->get('type', 'motor_stock');
+        $reportType = $this->validatedReportType($request);
         $fromDate = $request->get('from_date', date('Y-m-d', strtotime('-30 days')));
         $toDate = $request->get('to_date', date('Y-m-d'));
 
         $data = $this->getReportData($reportType, $request, $fromDate, $toDate);
         $title = str_replace('_', ' ', ucwords($reportType, '_'));
 
-        return view('reports.pdf', compact('reportType', 'data', 'fromDate', 'toDate', 'title'));
+        $pdf = Pdf::loadView('reports.pdf', compact('reportType', 'data', 'fromDate', 'toDate', 'title'))
+            ->setPaper('a4', 'landscape');
+
+        return $pdf->download("report_{$reportType}_" . date('Ymd_His') . '.pdf');
     }
 
     public function export(Request $request): StreamedResponse
     {
-        $reportType = $request->get('type', 'motor_stock');
+        $reportType = $this->validatedReportType($request);
         $fromDate = $request->get('from_date', date('Y-m-d', strtotime('-30 days')));
         $toDate = $request->get('to_date', date('Y-m-d'));
 
@@ -148,6 +169,7 @@ class ReportController extends Controller
                     break;
 
                 case 'motor_consumption':
+                case 'material_consumption':
                     fputcsv($handle, ['Motor ID', 'Job ID', 'Customer', 'Material Name', 'SWG', 'Lot Number', 'Issued Qty', 'Returned Qty', 'Net Consumed', 'Unit']);
                     foreach ($data['rows'] as $r) {
                         fputcsv($handle, [
@@ -258,6 +280,10 @@ class ReportController extends Controller
 
     private function getReportData(string $reportType, Request $request, string $fromDate, string $toDate): array
     {
+        if ($reportType === 'material_consumption') {
+            $reportType = 'motor_consumption';
+        }
+
         $data = [];
         $start = $fromDate . ' 00:00:00';
         $end = $toDate . ' 23:59:59';
@@ -452,5 +478,14 @@ class ReportController extends Controller
         }
 
         return $data;
+    }
+
+    private function validatedReportType(Request $request): string
+    {
+        $data = $request->validate([
+            'type' => ['nullable', Rule::in(self::REPORT_TYPES)],
+        ]);
+
+        return $data['type'] ?? 'motor_stock';
     }
 }

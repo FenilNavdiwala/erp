@@ -8,6 +8,7 @@ use App\Models\Material;
 use App\Models\Motor;
 use App\Models\Quotation;
 use App\Models\QuotationItem;
+use App\Models\VendorWorkPrice;
 use App\Services\AuditService;
 use App\Services\CodeGenerator;
 use App\Services\Money;
@@ -15,6 +16,7 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
 
 class QuotationController extends Controller
@@ -83,14 +85,14 @@ class QuotationController extends Controller
 
     public function show(Quotation $quotation): View
     {
-        $quotation->load(['customer', 'motor', 'jobCard', 'items.material', 'creator']);
+        $quotation->load(['customer', 'supplier', 'motor', 'jobCard', 'items.material', 'items.vendorWorkPrice', 'creator']);
         $motorTypes = \App\Services\MotorChecklistConfig::motorTypes();
         return view('quotations.show', compact('quotation', 'motorTypes'));
     }
 
     public function print(Quotation $quotation): View
     {
-        $quotation->load(['customer', 'motor', 'jobCard', 'items']);
+        $quotation->load(['customer', 'supplier', 'motor', 'jobCard', 'items']);
         $motorTypes = \App\Services\MotorChecklistConfig::motorTypes();
         return view('prints.quotation', compact('quotation', 'motorTypes'));
     }
@@ -116,9 +118,11 @@ class QuotationController extends Controller
             'lines.*.rate' => ['nullable', 'numeric', 'min:0'],
             'lines.*.remarks' => ['nullable', 'string', 'max:255'],
             'lines.*.material_id' => ['nullable', 'exists:materials,id'],
+            'lines.*.vendor_work_price_id' => ['nullable', 'exists:vendor_work_prices,id'],
         ]);
 
-        $lines = $this->linesFrom($request);
+        $supplierId = $quotation->supplier_id ? (int) $quotation->supplier_id : null;
+        $lines = $this->applyVendorPricing($this->linesFrom($request), $supplierId);
         $labour = (float) ($data['labour_amount'] ?? 0);
 
         DB::transaction(function () use ($quotation, $data, $lines, $labour) {
@@ -180,6 +184,7 @@ class QuotationController extends Controller
             'lines.*.rate' => ['nullable', 'numeric', 'min:0'],
             'lines.*.unit' => ['nullable', 'string', 'max:20'],
             'lines.*.material_id' => ['nullable', 'exists:materials,id'],
+            'lines.*.vendor_work_price_id' => ['nullable', 'exists:vendor_work_prices,id'],
         ]);
     }
 
@@ -195,6 +200,7 @@ class QuotationController extends Controller
             $rate = (float) ($row['rate'] ?? 0);
             $lines[] = [
                 'material_id' => !empty($row['material_id']) ? $row['material_id'] : null,
+                'vendor_work_price_id' => !empty($row['vendor_work_price_id']) ? (int) $row['vendor_work_price_id'] : null,
                 'category' => !empty($row['category']) ? trim((string) $row['category']) : null,
                 'description' => $description,
                 'fir_observation' => !empty($row['fir_observation']) ? trim((string) $row['fir_observation']) : null,
@@ -206,6 +212,36 @@ class QuotationController extends Controller
                 'remarks' => !empty($row['remarks']) ? trim((string) $row['remarks']) : null,
             ];
         }
+        return $lines;
+    }
+
+    private function applyVendorPricing(array $lines, ?int $supplierId): array
+    {
+        if (!$supplierId) {
+            return $lines;
+        }
+
+        foreach ($lines as &$line) {
+            $priceId = $line['vendor_work_price_id'] ?? null;
+            $price = $priceId
+                ? VendorWorkPrice::where('supplier_id', $supplierId)->find($priceId)
+                : null;
+            if (!$price) {
+                throw ValidationException::withMessages([
+                    'lines' => 'Every work item in a vendor quotation must use a pre-listed item for the selected vendor.',
+                ]);
+            }
+
+            $line['category'] = $price->category;
+            $line['description'] = $price->description;
+            $line['work_type'] = $price->work_type;
+            $line['quantity'] = (float) $price->quantity;
+            $line['unit'] = $price->unit;
+            $line['rate'] = (float) $price->rate;
+            $line['amount'] = round($line['quantity'] * $line['rate'], 2);
+        }
+        unset($line);
+
         return $lines;
     }
 }

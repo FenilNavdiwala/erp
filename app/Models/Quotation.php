@@ -13,7 +13,7 @@ class Quotation extends Model
     use BelongsToOrganization;
 
     protected $fillable = [
-        'quotation_no', 'customer_id', 'motor_id', 'job_card_id', 'fir_ref_no',
+        'quotation_no', 'customer_id', 'motor_id', 'job_card_id', 'supplier_id', 'fir_ref_no',
         'customer_ref_no', 'subject', 'quotation_date', 'valid_until', 'status',
         'labour_amount', 'taxable_amount', 'gst_percent', 'gst_amount', 'total',
         'notes', 'work_coverage', 'exclusions', 'terms_conditions', 'created_by',
@@ -48,6 +48,11 @@ class Quotation extends Model
     public function jobCard(): BelongsTo
     {
         return $this->belongsTo(JobCard::class);
+    }
+
+    public function supplier(): BelongsTo
+    {
+        return $this->belongsTo(Supplier::class);
     }
 
     public function items(): HasMany

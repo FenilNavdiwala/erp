@@ -93,6 +93,10 @@
                 <span>{{ $jc?->job_id ?? '—' }} / {{ $motor?->motor_serial_no ?? '—' }}</span>
                 <strong>Location / Plant:</strong>
                 <span>{{ $md['plant_area'] ?? $motor?->plant_area ?? '—' }}</span>
+                @if($quotation->supplier)
+                    <strong>Vendor rates:</strong>
+                    <span>{{ $quotation->supplier->name }} — approved pre-list</span>
+                @endif
             </div>
         </div>
     </div>
@@ -121,7 +125,7 @@
     <div class="qt-card">
         <div class="qt-hdr" style="justify-content: space-between;">
             <span><i class="fa-solid fa-wrench"></i> Scope of Work &amp; Quotation</span>
-            @if($canEdit)
+            @if($canEdit && !$quotation->supplier_id)
                 <button type="button" class="btn-erp btn-erp-secondary btn-erp-sm" onclick="qtAddLine()" style="height: 26px; font-size: 0.74rem;">
                     <i class="fa-solid fa-plus"></i> Add Row
                 </button>
@@ -146,11 +150,17 @@
                 </thead>
                 <tbody id="qt-items-body">
                     @foreach($quotation->items as $idx => $item)
-                        @php $cat = $item->category ?? 'Service'; @endphp
+                        @php
+                            $cat = $item->category ?? 'Service';
+                            $isVendorPriced = $item->vendor_work_price_id !== null;
+                        @endphp
                         <tr>
-                            <td style="text-align: center; font-weight: 700;">{{ $idx + 1 }}</td>
+                            <td style="text-align: center; font-weight: 700;">
+                                {{ $idx + 1 }}
+                                <input type="hidden" name="lines[{{ $idx }}][vendor_work_price_id]" value="{{ $item->vendor_work_price_id }}">
+                            </td>
                             <td>
-                                @if($canEdit)
+                                @if($canEdit && !$isVendorPriced)
                                     <select name="lines[{{ $idx }}][category]">
                                         @foreach(['Rewinding', 'Replacement', 'Machining', 'Service'] as $c)
                                             <option value="{{ $c }}" @selected($cat === $c)>{{ $c }}</option>
@@ -160,15 +170,15 @@
                                     <span class="qt-cat-badge" style="{{ $catStyles[$cat] ?? 'background:#f1f5f9;color:#1e293b;' }}">{{ $cat }}</span>
                                 @endif
                             </td>
-                            <td><input type="text" name="lines[{{ $idx }}][description]" value="{{ $item->description }}" {{ $canEdit ? '' : 'readonly' }}></td>
+                            <td><input type="text" name="lines[{{ $idx }}][description]" value="{{ $item->description }}" {{ $canEdit && !$isVendorPriced ? '' : 'readonly' }}></td>
                             <td><input type="text" name="lines[{{ $idx }}][fir_observation]" value="{{ $item->fir_observation }}" {{ $canEdit ? '' : 'readonly' }}></td>
                             <td><input type="text" name="lines[{{ $idx }}][work_type]" value="{{ $item->work_type }}" {{ $canEdit ? '' : 'readonly' }}></td>
-                            <td><input type="number" step="0.01" min="0" class="qt-qty" name="lines[{{ $idx }}][quantity]" value="{{ (float) $item->quantity }}" oninput="qtRecalc()" {{ $canEdit ? '' : 'readonly' }}></td>
+                            <td><input type="number" step="0.001" min="0" class="qt-qty" name="lines[{{ $idx }}][quantity]" value="{{ (float) $item->quantity }}" oninput="qtRecalc()" {{ $canEdit && !$isVendorPriced ? '' : 'readonly' }}></td>
                             <td><input type="text" name="lines[{{ $idx }}][unit]" value="{{ $item->unit }}" {{ $canEdit ? '' : 'readonly' }}></td>
-                            <td><input type="number" step="0.01" min="0" class="qt-rate" name="lines[{{ $idx }}][rate]" value="{{ (float) $item->rate }}" oninput="qtRecalc()" {{ $canEdit ? '' : 'readonly' }}></td>
+                            <td><input type="number" step="0.01" min="0" class="qt-rate" name="lines[{{ $idx }}][rate]" value="{{ (float) $item->rate }}" oninput="qtRecalc()" {{ $canEdit && !$isVendorPriced ? '' : 'readonly' }}></td>
                             <td class="qt-amt" style="text-align: right; font-weight: 700;">{{ number_format($item->amount, 2) }}</td>
                             <td><input type="text" name="lines[{{ $idx }}][remarks]" value="{{ $item->remarks }}" {{ $canEdit ? '' : 'readonly' }}></td>
-                            @if($canEdit)
+                            @if($canEdit && !$quotation->supplier_id)
                                 <td style="text-align: center;">
                                     <button type="button" onclick="this.closest('tr').remove(); qtRecalc();" style="background:#fee2e2;color:#dc2626;border:none;border-radius:4px;padding:2px 6px;cursor:pointer;">&times;</button>
                                 </td>

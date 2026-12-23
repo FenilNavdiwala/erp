@@ -16,7 +16,7 @@
         $canMotorInward = $user?->hasPermission('motors.inward') ?? false;
         $canViewMotors = $user?->hasPermission('motors.view') ?? false;
         $canJobCards = $user?->hasPermission('job_cards.view') ?? false;
-        $canQuotations = $user?->hasAnyPermission(['quotations.view', 'quotations.manage']) ?? false;
+        $canQuotations = (bool) ($user && ($user->hasRole('admin') || $user->isSuperAdmin()));
         $canMaterialInward = $user?->hasPermission('materials.inward') ?? false;
         $canIssue = $user?->hasPermission('materials.issue') ?? false;
         $canReturn = $user?->hasPermission('materials.return') ?? false;

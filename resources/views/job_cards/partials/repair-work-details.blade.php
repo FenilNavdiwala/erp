@@ -1885,6 +1885,7 @@
             </div>
         </div>
 
+        @if($canManageQuotations)
         <!-- K. Quotation Integration -->
         <div class="rw-box">
             <div class="rw-hdr"><i class="fa-solid fa-indian-rupee-sign"></i> K. Quotation Integration</div>
@@ -1902,6 +1903,16 @@
                         @checked(!empty($genFromSel))>
                     <span>Generate Quotation from Selected Items</span>
                 </label>
+                <div class="rw-field" style="margin: 8px 0;">
+                    <label>Vendor price pre-list <span class="req">*</span></label>
+                    <select name="supplier_id" class="rw-select" required>
+                        <option value="">Select vendor</option>
+                        @foreach($vendors as $vendor)
+                            <option value="{{ $vendor->id }}" @selected((int) old('supplier_id') === (int) $vendor->id)>{{ $vendor->name }}</option>
+                        @endforeach
+                    </select>
+                    <small>All generated quantities and rates will come from this vendor's active pre-list.</small>
+                </div>
                 <div
                     style="display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;">
                     <div style="display: flex; align-items: center; gap: 6px; flex: 1; min-width: 180px;">
@@ -1925,6 +1936,7 @@
                     </div>
                 @endif
             </div>
+            @endif
         </div>
     </div>
 
@@ -1990,20 +2002,23 @@
             <button type="submit" class="btn-erp btn-erp-primary btn-erp-sm" style="height: 32px;">
                 <i class="fa-solid fa-floppy-disk"></i> Save FIR
             </button>
+            @if($canManageQuotations)
             <button type="button" class="btn-erp btn-erp-primary btn-erp-sm"
                 style="height: 32px; background: #0f4c81; border-color: #0f4c81;"
                 onclick="rwSubmitGenerateQuotation(this)">
                 <i class="fa-solid fa-indian-rupee-sign"></i> Generate Quotation
             </button>
-            <a href="{{ route('job-cards.print', $jobCard->id) }}" target="_blank"
+            @endif
+            <a href="{{ route('job-cards.pdf', $jobCard) }}"
                 class="btn-erp btn-erp-secondary btn-erp-sm"
                 style="height: 32px; display: inline-flex; align-items: center;">
-                <i class="fa-solid fa-print"></i> Print / PDF
+                <i class="fa-solid fa-file-pdf"></i> Download FIR PDF
             </a>
         </div>
     </div>
 </div>
 
+@if($canManageQuotations)
 <!-- Quotation Items Preview Modal -->
 <div class="erp-modal-backdrop" id="rw-quotation-preview-modal">
     <div class="erp-modal" style="max-width: 680px;">
@@ -2037,6 +2052,7 @@
         </div>
     </div>
 </div>
+@endif
 
 <script>
     window.rwCollectQuotationItems = function() {

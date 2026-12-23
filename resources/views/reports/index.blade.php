@@ -422,7 +422,7 @@
         </div>
 
     <!-- 7. Motor-Wise Net Consumption -->
-    @elseif($reportType === 'motor_consumption')
+    @elseif(in_array($reportType, ['motor_consumption', 'material_consumption'], true))
         <div class="card-header-custom">
             <div class="card-title-custom">
                 <i class="fa-solid fa-chart-pie" style="color: var(--primary);"></i>

@@ -12,7 +12,7 @@ class QuotationItem extends Model
     use BelongsToOrganization;
 
     protected $fillable = [
-        'quotation_id', 'material_id', 'category', 'description', 'fir_observation',
+        'quotation_id', 'material_id', 'vendor_work_price_id', 'category', 'description', 'fir_observation',
         'work_type', 'quantity', 'unit', 'rate', 'amount', 'remarks',
     ];
 
@@ -33,5 +33,10 @@ class QuotationItem extends Model
     public function material(): BelongsTo
     {
         return $this->belongsTo(Material::class);
+    }
+
+    public function vendorWorkPrice(): BelongsTo
+    {
+        return $this->belongsTo(VendorWorkPrice::class);
     }
 }

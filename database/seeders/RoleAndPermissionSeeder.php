@@ -166,7 +166,7 @@ class RoleAndPermissionSeeder extends Seeder
 
         // Management
         $roleModels['management']->permissions()->sync(
-            $getIds(['dashboard.full', 'motors.view', 'job_cards.view', 'reports.view', 'audit_logs.view', 'quotations.view', 'invoices.view'])
+            $getIds(['dashboard.full', 'motors.view', 'job_cards.view', 'reports.view', 'audit_logs.view', 'invoices.view'])
         );
 
         // Supervisor
@@ -179,7 +179,7 @@ class RoleAndPermissionSeeder extends Seeder
                 'job_cards.create', 'job_cards.view', 'job_cards.update_work', 'job_cards.final_inspection',
                 'job_cards.cancel', 'testing.record', 'finished_stock.scan', 'dispatch.record',
                 'stock_reconciliation.manage', 'stock_reconciliation.approve', 'reports.view', 'audit_logs.view',
-                'quotations.view', 'quotations.manage', 'invoices.view', 'invoices.manage', 'payments.record',
+                'invoices.view', 'invoices.manage', 'payments.record',
                 'purchase_orders.manage', 'motors.edit', 'categories.manage', 'testing.configure',
             ])
         );

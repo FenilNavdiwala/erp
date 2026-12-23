@@ -74,7 +74,7 @@ class DashboardController extends Controller
     {
         $canMotors = $this->canViewMotors($user);
         $canJobCards = $user && $user->hasPermission('job_cards.view');
-        $canQuotations = $user && $user->hasAnyPermission(['quotations.view', 'quotations.manage']);
+        $canQuotations = $user && ($user->hasRole('admin') || $user->isSuperAdmin());
         $canInward = $user && $user->hasPermission('motors.inward');
         $canMaterialInward = $user && $user->hasPermission('materials.inward');
         $canDispatch = $user && $user->hasPermission('dispatch.record');
